@@ -58,29 +58,43 @@
     const plastic = M(0x2b2620), shelfM = M(0xe6d2b4);
 
     // ---- CDの背が並ぶ段のテクスチャ（ジャンル×4種類） ----
-    // 本の段と同じ大きさ（幅1536px）で描き、段の高さだけ縮める。クリックで1枚ずつ選べる
-    const CW = 1536, CHC = 130, rowCache = {};
+    // 背の文字が読めるよう、実物より太く・高めの背にして、2倍の解像度で描く。クリックで1枚ずつ選べる
+    // 当たり判定の座標は本の段と同じ（幅1536）で持つ
+    const CW = 1536, CHC = 200, SC = 2, RH = 0.22, rowCache = {};
     function cdRow(gi, v) {
       const k = gi + '-' + v; if (rowCache[k]) return rowCache[k];
       const g0 = GENRES[gi], list = CDS.filter(c => c.genre === g0), segs = []; let sd = 50 + gi * 31 + v * 7;
       const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
-      const c = document.createElement('canvas'); c.width = CW; c.height = CHC; const g = c.getContext('2d');
-      let x = 8;
-      while (x < CW - 30) {
-        const cd = list[Math.floor(r() * list.length)], th = r() < 0.08 ? 22 : 11, hh = 112, top = CHC - hh, col = r() < 0.6 ? cd.col : tone(g0, Math.floor(r() * 6));
+      const c = document.createElement('canvas'); c.width = CW * SC; c.height = CHC * SC; const g = c.getContext('2d'); g.scale(SC, SC);
+      let x = 6, last = -1;
+      while (x < CW - 40) {
+        let i = Math.floor(r() * list.length); if (i === last && list.length > 1) i = (i + 1) % list.length; last = i; // 同じCDが続きすぎないように
+        const cd = list[i], th = r() < 0.15 ? 38 : 30, hh = 182, top = CHC - hh, col = cd.col;
         g.fillStyle = '#1e1a16'; g.fillRect(x, top, th, hh); // ケースのふち
-        g.fillStyle = col; g.fillRect(x + 1, top + 2, th - 2, hh - 4);
-        g.fillStyle = light(col) ? '#2b2118' : '#f6eedc';
-        if (/^[\x00-\x7F]+$/.test(cd.t)) { g.save(); g.translate(x + th / 2, top + 6); g.rotate(Math.PI / 2); g.font = '700 8px "Zen Kaku Gothic New",sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText((cd.t + '  ' + cd.a).slice(0, 34), 0, 0); g.restore(); }
-        else A.vText(g, cd.t.slice(0, 14), x + th / 2, top + 6, 8, hh - 12);
+        g.fillStyle = col; g.fillRect(x + 1.5, top + 2, th - 3, hh - 4);
+        const ink = light(col) ? '#17110b' : '#ffffff', sub = light(col) ? 'rgba(23,17,11,.7)' : 'rgba(255,255,255,.78)';
+        if (/^[\x00-\x7F]+$/.test(cd.t)) { // 英語のタイトルは横倒しで（洋盤の背と同じ向き）
+          g.save(); g.translate(x + th / 2, top + 8); g.rotate(Math.PI / 2); g.textBaseline = 'middle'; g.textAlign = 'left';
+          let fs = th > 32 ? 17 : 15; g.font = `700 ${fs}px "Zen Kaku Gothic New",sans-serif`;
+          while (g.measureText(cd.t).width > hh - 16 && fs > 10) g.font = `700 ${--fs}px "Zen Kaku Gothic New",sans-serif`;
+          g.fillStyle = ink; g.fillText(cd.t, 0, th > 32 ? -6 : -4);
+          g.font = `400 ${Math.min(10, fs - 3)}px "Zen Kaku Gothic New",sans-serif`; g.fillStyle = sub; g.fillText(cd.a, 0, th > 32 ? 9 : 8);
+          g.restore();
+        } else { // 日本語は縦書き。入りきらない分は「…」
+          // 「作曲家：曲名」は曲名だけを背に（作曲家は下に小さく出る）。長いものは少し縮め、それでも入らなければ「…」
+          const name = cd.t.includes('：') ? cd.t.split('：').slice(1).join('：') : cd.t, ch = [...name];
+          const fs = th > 32 ? 18 : 16, t = ch.length > 11 ? ch.slice(0, 10).join('') + '…' : name;
+          g.fillStyle = ink; A.vText(g, t, x + th / 2, top + 6, fs, hh - 38);
+          g.fillStyle = sub; A.vText(g, [...cd.a].slice(0, 3).join(''), x + th / 2, CHC - 34, 9, 30);
+        }
         segs.push({x0: x, x1: x + th, h: 360, bk: cd});
-        x += th + 0.6;
-        if (r() < 0.03) x += 26 + r() * 40; // ところどころ抜けている
+        x += th + 1;
+        if (r() < 0.04) x += 20 + r() * 30; // ところどころ抜けている
       }
-      const m = new THREE.MeshLambertMaterial({map: A.tex(c), alphaTest: 0.5, transparent: false});
+      const m = new THREE.MeshLambertMaterial({map: A.tex(c), alphaTest: 0.5});
       return rowCache[k] = {m, segs};
     }
-    const rowGeo = new THREE.PlaneGeometry(1.7, 0.4), ROWS = 0.144 / 0.4;
+    const rowGeo = new THREE.PlaneGeometry(1.7, 0.4), ROWS = RH / 0.4;
 
     // ジャケットの面（タイトルごとにまとめて描く）
     const jMat = {}, jGeo = new THREE.PlaneGeometry(0.14, 0.14);
@@ -92,20 +106,20 @@
       if (!jackets.has(cd)) jackets.set(cd, []); jackets.get(cd).push(f);
     }
     const sigCache = {};
-    const headMat = text => sigCache[text] || (sigCache[text] = new THREE.MeshLambertMaterial({map: A.tex(A.canvas(512, 80, (g, w, h) => { g.fillStyle = '#2b2620'; g.fillRect(0, 0, w, h); g.fillStyle = '#f6eedc'; let fs = 42; g.font = `700 ${fs}px "Shippori Mincho",serif`; while (g.measureText(text).width > w - 30 && fs > 18) g.font = `700 ${--fs}px "Shippori Mincho",serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 2); }))}));
+    const headMat = text => sigCache[text] || (sigCache[text] = new THREE.MeshLambertMaterial({map: A.tex(A.canvas(1024, 160, (g, w, h) => { g.fillStyle = '#2b2620'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; let fs = 88; g.font = `700 ${fs}px "Shippori Mincho",serif`; while (g.measureText(text).width > w - 50 && fs > 36) g.font = `700 ${--fs}px "Shippori Mincho",serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 2); }))}));
 
     // ---- CDラック ----
     // n: 段の数。face: 上に面陳するジャケットの数。head: 上に看板を付けるか
     function cdRack(x, z, rot, gi, sd, n, face, head) {
       gi = ((gi % GENRES.length) + GENRES.length) % GENRES.length;
-      const W = 1.8, D = 0.34, base = 0.12, rh = 0.165, top = base + n * rh, g = new THREE.Group();
+      const W = 1.8, D = 0.34, base = 0.12, rh = RH + 0.03, top = base + n * rh, g = new THREE.Group();
       put(g, box(W, top + 0.02, 0.03), oakD, 0, (top + 0.02) / 2, -D / 2 + 0.015);
       [-1, 1].forEach(s => put(g, box(0.05, top + 0.26, D), oak, s * (W / 2 - 0.025), (top + 0.26) / 2, 0));
       put(g, box(W - 0.1, base, D - 0.02), oakD, 0, base / 2, 0.01);
       for (let i = 0; i <= n; i++) put(g, box(W - 0.1, 0.018, D), shelfM, 0, base + i * rh, 0);
       for (let i = 0; i < n; i++) {
         const rt = cdRow(gi, (sd + i) % 4), y0 = base + i * rh + 0.009;
-        const r = put(g, rowGeo, rt.m, 0, y0 + 0.072, D / 2 - 0.05); r.scale.y = ROWS; r.userData.segs = rt.segs; rowsL.push(r);
+        const r = put(g, rowGeo, rt.m, 0, y0 + RH / 2, D / 2 - 0.05); r.scale.y = ROWS; r.userData.segs = rt.segs; rowsL.push(r);
       }
       // 面陳: 上の棚板にジャケットを立てる
       const list = CDS.filter(c => c.genre === GENRES[gi]);
@@ -117,20 +131,20 @@
     }
 
     // 壁ぎわ: 西の壁と北の壁に、背の高いラック（看板つき）
-    for (let i = 0; i < 14; i++) cdRack(-9.8, -12.6 + i * 1.85, Math.PI / 2, Math.floor(i / 3), i, 9, 6, true);
-    for (let i = 0; i < 9; i++) cdRack(-8.15 + i * 1.85, -13.8, 0, Math.floor(i / 2) + 2, i + 3, 9, 6, true);
+    for (let i = 0; i < 14; i++) cdRack(-9.8, -12.6 + i * 1.85, Math.PI / 2, Math.floor(i / 3), i, 6, 6, true);
+    for (let i = 0; i < 9; i++) cdRack(-8.15 + i * 1.85, -13.8, 0, Math.floor(i / 2) + 2, i + 3, 6, 6, true);
     // 島: 腰より少し高いラックを背中合わせに。両側からジャンルを選べる
     [[-5.6, 0], [-1.8, 1], [2.0, 2]].forEach(([xc, j]) => [[-10.4, -8.55, -6.7], [-1.4, 0.45, 2.3]].forEach((zs, b) => zs.forEach((z, k) => {
-      cdRack(xc + 0.18, z, Math.PI / 2, j + b * 2, k + j, 7, 5, false);
-      cdRack(xc - 0.18, z, -Math.PI / 2, j + b * 2 + 1, k + j + 2, 7, 5, false);
+      cdRack(xc + 0.18, z, Math.PI / 2, j + b * 2, k + j, 5, 5, false);
+      cdRack(xc - 0.18, z, -Math.PI / 2, j + b * 2 + 1, k + j + 2, 5, 5, false);
     })));
     // 島の端にジャンルの札（両面）
     [[-5.6, 0], [-1.8, 1], [2.0, 2]].forEach(([xc, j]) => [[-11.3, -5.8, 0], [-2.3, 3.2, 1]].forEach(([z0, z1, b]) => {
       const t = GENRES[(j + b * 2) % GENRES.length] + '／' + GENRES[(j + b * 2 + 1) % GENRES.length];
       [[z0, Math.PI, -1], [z1, 0, 1]].forEach(([z, rot, s]) => {
-        put(G, box(0.92, 0.18, 0.02), dark, xc, Y + 1.62, z);
-        const p = put(G, new THREE.PlaneGeometry(0.88, 0.14), headMat(t), xc, Y + 1.62, z + s * 0.012); p.rotation.y = rot;
-        put(G, box(0.03, 0.2, 0.03), dark, xc, Y + 1.43, z);
+        put(G, box(1.24, 0.26, 0.02), dark, xc, Y + 1.85, z);
+        const p = put(G, new THREE.PlaneGeometry(1.2, 0.19), headMat(t), xc, Y + 1.85, z + s * 0.012); p.rotation.y = rot;
+        put(G, box(0.03, 0.4, 0.03), dark, xc, Y + 1.55, z);
       });
     }));
 

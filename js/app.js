@@ -816,6 +816,10 @@ function setHover(p) {
   hl.position.set(((p.s.x0 + p.s.x1) / 2 / CW - 0.5) * PW, -PH / 2 + h / 2, 0.004);
   if (p.frame) { p.frame.decompose(rowFrame.position, rowFrame.quaternion, rowFrame.scale); rowFrame.add(hl); } else p.o.add(hl); // まとめた棚は段ごとの位置から光らせる
 }
+// 本やCDにマウスを乗せると、タイトルを大きく表示する（背の文字が小さくても分かるように）
+const tip = document.createElement('div'); tip.style.cssText = 'position:fixed;z-index:2;pointer-events:none;max-width:320px;padding:6px 12px;border-radius:10px;background:rgba(43,33,24,.92);color:#fbf6ec;font:700 15px/1.4 "Zen Kaku Gothic New",sans-serif;box-shadow:0 6px 18px rgba(40,25,10,.25);display:none'; document.body.appendChild(tip);
+function showTip(b, x, y) { if (!b) { tip.style.display = 'none'; return; } tip.innerHTML = `${esc(b.t)}<br><span style="font-weight:400;font-size:13px;opacity:.85">${esc(b.a)}</span>`; tip.style.display = 'block'; tip.style.left = Math.min(x + 16, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = (y + 18) + 'px'; }
+cv.addEventListener('pointerleave', () => showTip(null));
 const stick = document.getElementById('stick'), knob = stick.firstElementChild;
 cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId);
@@ -826,7 +830,7 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointermove', e => {
   if (moveStick && e.pointerId === moveStick.id) { let dx = e.clientX - moveStick.sx, dy = e.clientY - moveStick.sy; const l = Math.hypot(dx, dy), m = 45; if (l > m) { dx *= m / l; dy *= m / l; } moveStick.dx = dx / m; moveStick.dy = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; return; }
   if (drag && e.pointerId === drag.id) { yaw -= (e.clientX - drag.x) * 0.0045; pitch = Math.max(-1.3, Math.min(1.3, pitch - (e.clientY - drag.y) * 0.0045)); drag.x = e.clientX; drag.y = e.clientY; cv.style.cursor = 'grabbing'; }
-  else if (e.pointerType === 'mouse') setHover(pick(e.clientX, e.clientY));
+  else if (e.pointerType === 'mouse') { setHover(pick(e.clientX, e.clientY)); showTip(hovered && hovered.bk, e.clientX, e.clientY); }
 });
 function tapAt(e) { const p = pick(e.clientX, e.clientY); if (p && p.action) { p.action(); return; } if (p) { setHover(p); openPanel(p.bk); } else if (panel.classList.contains('open')) closePanel(); }
 function up(e) {
