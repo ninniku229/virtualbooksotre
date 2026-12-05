@@ -41,22 +41,26 @@ export async function redis(cmds) {
 // Ablyの使用量（今月・今日のメッセージ数）。Ablyへの問い合わせは5分に1回だけ（Upstashに覚えておく）。
 export async function ablyUsage(key, cached) {
   if (cached) { try { const c = JSON.parse(cached); if (Date.now() - c.at < 5 * 60e3) return c; } catch {} }
-  // Ablyの「アクセストークン」（Control API、read:stats）が環境変数 ABLY_CONTROL_TOKEN にあればそれを使う。
-  // 新しい料金体系（MAU）のアカウントでは、APIキーでの /stats が 401 になることがあるため。
+  // 1) APIキー（サーバー用の名前 komorebi-server 付き。MAU料金のアカウントは名前なしだと 40161）
+  // 2) だめなら、環境変数 ABLY_CONTROL_TOKEN（Ablyのアクセストークン、read:stats）で Control API から読む
   const ctl = String(process.env.ABLY_CONTROL_TOKEN || '').trim();
   const appId = key.split('.')[0];
-  const url = unit => ctl
-    ? (process.env.ABLY_CONTROL_BASE || 'https://control.ably.net/v1') + '/apps/' + encodeURIComponent(appId) + '/stats?unit=' + unit + '&limit=1&direction=backwards'
-    : (process.env.ABLY_REST_BASE || 'https://main.realtime.ably.net') + '/stats?unit=' + unit + '&limit=1&direction=backwards';
-  // MAU料金のアカウントは「名前つきの接続」しか受け付けない（40161）ので、サーバー用の名前を付ける。
-  const headers = ctl
-    ? { Authorization: 'Bearer ' + ctl, Accept: 'application/json' }
-    : { Authorization: 'Basic ' + Buffer.from(key).toString('base64'), 'X-Ably-ClientId': Buffer.from('komorebi-server').toString('base64'), Accept: 'application/json' };
-  const get = unit => fetch(url(unit), { headers }).then(async r => {
+  const q = unit => '/stats?unit=' + unit + '&limit=1&direction=backwards';
+  const ways = [{
+    name: 'ably stats',
+    url: unit => (process.env.ABLY_REST_BASE || 'https://main.realtime.ably.net') + q(unit),
+    headers: { Authorization: 'Basic ' + Buffer.from(key).toString('base64'), 'X-Ably-ClientId': Buffer.from('komorebi-server').toString('base64'), Accept: 'application/json' },
+  }];
+  if (ctl) ways.push({
+    name: 'ably control stats',
+    url: unit => (process.env.ABLY_CONTROL_BASE || 'https://control.ably.net/v1') + '/apps/' + encodeURIComponent(appId) + q(unit),
+    headers: { Authorization: 'Bearer ' + ctl, Accept: 'application/json' },
+  });
+  const get = (w, unit) => fetch(w.url(unit), { headers: w.headers }).then(async r => {
     if (r.ok) return r.json();
     let code = '';
     try { const j = await r.json(); code = ' ' + ((j.error && j.error.code) || j.code || '') + ' ' + String((j.error && j.error.message) || j.message || '').slice(0, 120); } catch {}
-    throw new Error((ctl ? 'ably control stats ' : 'ably stats ') + r.status + code);
+    throw new Error(w.name + ' ' + r.status + code);
   });
   const count = s => {
     const e = Array.isArray(s) ? s[0] : s;
@@ -64,7 +68,11 @@ export async function ablyUsage(key, cached) {
     if (e.entries) return Number(e.entries['messages.all.all.count'] || 0);
     return Number(e.all && e.all.messages && e.all.messages.count || 0) || Number(e.all && e.all.all && e.all.all.count || 0);
   };
-  const [m, d] = await Promise.all([get('month'), get('day')]);
+  let m, d; const errs = [];
+  for (const w of ways) {
+    try { [m, d] = await Promise.all([get(w, 'month'), get(w, 'day')]); break; } catch (e) { errs.push(String(e.message || e)); }
+  }
+  if (!m) throw new Error(errs.join(' / '));
   const u = { at: Date.now(), month: count(m), day: count(d), ok: true };
   await redis([['SET', 'komorebi:ably-usage', JSON.stringify(u), 'EX', 900]]);
   return u;
