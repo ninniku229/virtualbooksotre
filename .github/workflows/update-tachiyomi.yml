@@ -1,0 +1,28 @@
+# 試し読みコーナーの本文（data/tachiyomi.js）を青空文庫から作り直します。
+# data/tachiyomi-list.js を編集して保存（push）すると自動で動きます。Actions タブから手動でも動かせます。
+name: 試し読みの本文を更新
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - data/tachiyomi-list.js
+      - scripts/update-tachiyomi.mjs
+permissions:
+  contents: write
+concurrency:
+  group: tachiyomi-${{ github.ref }}
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node scripts/update-tachiyomi.mjs
+      - name: 変わっていれば保存
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/tachiyomi.js
+          git diff --cached --quiet || (git commit -m "試し読みの本文を青空文庫から更新" && git push)

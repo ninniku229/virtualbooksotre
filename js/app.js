@@ -537,6 +537,7 @@ function talk(n) {
     $('ttext').textContent = `いらっしゃいませ。今日のおすすめは『${b.t}』（${b.a}）です。${b.d}`;
     btn('詳しく見る', () => { closeTalk(); openPanel(b); }, true);
   } else $('ttext').textContent = n.lines[Math.floor(Math.random() * n.lines.length)];
+  if (n.recommend) EXT.talkButtons.forEach(([text, fn]) => btn(text, () => { closeTalk(); fn(n); }));
   btn('とじる', closeTalk);
   $('talk').classList.add('open');
 }
@@ -743,6 +744,7 @@ function openPanel(b) {
   $('pcover').src = coverCanvas(b, b.col).toDataURL(); $('pcover').alt = b.t + 'の表紙（イメージ）';
   $('ptitle').textContent = b.t; $('pauthor').textContent = b.a; $('pgenre').textContent = b.genre; $('pdesc').textContent = b.d;
   $('pbuy').href = amazonUrl(b); syncWLBtn(); panel.classList.add('open'); $('hint').style.opacity = 0;
+  EXT.panelHooks.forEach(f => f(b));
 }
 function syncWLBtn() { $('pwl').textContent = cur && WL.some(x => x.t === cur.t) ? 'リストに入っています（外す）' : 'あとで買うリストに入れる'; }
 $('pwl').addEventListener('click', () => { if (!cur) return; const i = WL.findIndex(x => x.t === cur.t); if (i >= 0) WL.splice(i, 1); else WL.push(byTitle(cur.t) || cur); saveWL(); syncWLBtn(); });
@@ -792,7 +794,12 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
+// ---- 追加機能（js/extras.js）とのつなぎ ----
+// extras.js は KOMOREBI.ready(api => …) で店内に物を置いたり、書店員の会話や本のパネルにボタンを足したりできます
+const EXT = window.KOMOREBI = {ready: f => EXT.inits.push(f), inits: [], talkButtons: [], panelHooks: []};
+const API = {THREE, scene, cam, ALL, RANKING, GN, spots, feats, props, FH, put, box, canvas, tex, M, oak, oakD, block, prop, sign, coverCanvas, openPanel, openModal, closeModal, goShelf, esc, DISC, amazonUrl, kindleSearch, $};
+
 (document.fonts ? Promise.race([document.fonts.load('700 30px "Shippori Mincho"'), new Promise(r => setTimeout(r, 2500))]) : Promise.resolve()).then(() => {
-  building(); layout(); features(); resize(); $('load').remove(); requestAnimationFrame(loop);
+  building(); layout(); features(); EXT.inits.forEach(f => f(API)); resize(); $('load').remove(); requestAnimationFrame(loop);
 });
 }
