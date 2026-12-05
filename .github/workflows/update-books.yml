@@ -1,0 +1,36 @@
+name: 売れ筋の本を毎日入れ替え
+
+on:
+  schedule:
+    - cron: '0 21 * * *'   # 毎朝6:00（日本時間）
+  workflow_dispatch: {}     # Actions画面の「Run workflow」で手動実行もできます
+
+permissions:
+  contents: write
+
+concurrency: update-books
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: 楽天ブックスAPIから取得
+        run: node scripts/update-books.mjs
+        env:
+          RAKUTEN_APP_ID: ${{ secrets.RAKUTEN_APP_ID }}
+          RAKUTEN_ACCESS_KEY: ${{ secrets.RAKUTEN_ACCESS_KEY }}
+          RAKUTEN_AFFILIATE_ID: ${{ secrets.RAKUTEN_AFFILIATE_ID }}
+          SITE_URL: ${{ vars.SITE_URL }}
+      - name: 変わっていればコミット（Vercelが自動で公開し直します）
+        run: |
+          if git diff --quiet data/; then echo "変更なし"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          git commit -m "本棚を更新 ($(TZ=Asia/Tokyo date +%F))"
+          git push

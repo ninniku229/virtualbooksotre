@@ -1,0 +1,7 @@
+{
+  "name": "komorebi-shoten",
+  "private": true,
+  "type": "module",
+  "scripts": { "update-books": "node scripts/update-books.mjs" },
+  "dependencies": { "jpeg-js": "^0.4.4" }
+}

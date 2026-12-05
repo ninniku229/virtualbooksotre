@@ -1,45 +1,50 @@
 # こもれび書店（バーチャル本屋）
 
-2階建ての明るい本屋を3Dで歩きながら本を選び、AmazonのKindleストアで買えるWebサイトです。
-ビルド不要の静的サイトなので、Vercel にこのリポジトリを読み込むだけで公開できます。
+2階建ての明るい本屋を3Dで歩きながら本を選び、ネット書店で買えるWebサイトです。
+棚の本は **楽天ブックスの売れ筋** を毎朝自動で取ってきて入れ替えます。
 
 ## ファイルの場所
 
 | ファイル | 中身 | よく触る？ |
 |---|---|---|
-| `js/config.js` | **AmazonアソシエイトのトラッキングID**、開示文 | ID取得後に1回 |
-| `data/books.js` | 棚に並ぶ本（ジャンル・タイトル・著者・紹介文・ASIN） | よく触る |
-| `data/ranking.js` | 店主おすすめランキング（タイトルを上から順に） | よく触る |
-| `index.html` | お店のページ（画面のレイアウト） | たまに |
-| `js/app.js` | 3Dのお店の本体プログラム | ほぼ触らない |
+| `js/config.js` | AmazonアソシエイトのトラッキングID、開示文 | たまに |
+| `scripts/shelves.mjs` | **棚の種類**（楽天ブックスのジャンルID）、1棚の冊数 | 棚を変えたいとき |
+| `data/books.js` | 棚に並ぶ本（毎朝自動で書き換わる） | 触らない |
+| `data/ranking.js` | 売れ筋ランキング（毎朝自動で書き換わる） | 触らない |
+| `scripts/update-books.mjs` | 楽天ブックスAPIから本を取ってくるプログラム | ほぼ触らない |
+| `.github/workflows/update-books.yml` | 毎朝6時に上のプログラムを動かす設定 | ほぼ触らない |
+| `api/cover.js` | 表紙画像を3D表示用に中継する小さなプログラム（Vercel上で動く） | 触らない |
+| `index.html` / `js/app.js` | お店のページと3Dの本体 | ほぼ触らない |
 | `about.html` | このサイトについて・プライバシーポリシー | 連絡先を書くとき |
 
-## よくある更新
+## 毎日の自動入れ替えを動かすための設定（最初に1回）
 
-- **トラッキングIDを入れる**: `js/config.js` の `associateTag: ''` を `associateTag: 'yourid-22'` のように書き換える。店内のAmazonリンクすべてに付きます。
-- **本を足す・入れ替える**: `data/books.js` に `{ title: '...', author: '...', desc: '...', asin: '' },` の行を足す。
-  - `asin` を入れると商品ページへ直接リンク、空ならKindleストアの検索結果へリンクします。
-- **ランキングを変える**: `data/ranking.js` のタイトルを並べ替える（`data/books.js` にある本のタイトルと完全一致させる）。
+GitHubのこのリポジトリで **Settings → Secrets and variables → Actions** を開きます。
 
-GitHub上でファイルを開き、鉛筆マークで編集して保存（Commit）すると、Vercel が数十秒で自動的に反映します。
-Claude Code に「ランキングを更新して」などと頼む運用もできます。
+1. 「Secrets」タブで「New repository secret」を3回押して、次の3つを登録
+   - `RAKUTEN_APP_ID` … 楽天ウェブサービスのアプリID
+   - `RAKUTEN_ACCESS_KEY` … 楽天ウェブサービスのアクセスキー
+   - `RAKUTEN_AFFILIATE_ID` … 楽天アフィリエイトID
+2. 「Variables」タブで「New repository variable」を押して登録
+   - `SITE_URL` … Vercelの公開URL（例: `https://xxxx.vercel.app`。楽天ウェブサービスに登録したURLと同じもの）
+3. **Actions** タブ →「売れ筋の本を毎日入れ替え」→「Run workflow」で1回手動で動かす
+
+成功すると `data/books.js` が楽天ブックスの本に変わり、Vercelが自動で公開し直します。以後は毎朝6時（日本時間）に自動で動きます。
+失敗したときは Actions タブの赤い×を開くと理由が日本語で出ます。
+
+## 売っている場所のルール
+
+- 楽天のデータで並べた本は、楽天の規約により **楽天ブックス（楽天アフィリエイト）** にリンクします。
+- 検索端末で「店にない本」を探すときは、楽天ブックスとAmazon（Kindle）の両方の検索を出します。
+- Amazonの売れ筋・表紙を使うには Amazon の Creators API が必要で、紹介売上の実績が条件です。条件を満たしたら Amazon にも広げる予定です。
 
 ## 手元で確認する
 
 ```sh
 python3 -m http.server 8000
-# → http://localhost:8000 を開く
+# → http://localhost:8000 を開く（表紙を3Dに貼る機能だけはVercel上でしか動きません）
 ```
 
 ## 公開（Vercel）
 
-1. https://vercel.com に GitHub アカウントでログイン
-2. 「Add New… → Project」でこのリポジトリを Import
-3. 設定は何も変えずに「Deploy」（Framework Preset: Other、ビルドコマンドなし）
-
-以後は `main` ブランチに変更が入るたびに自動で公開し直されます。
-
-## 注意
-
-- 購入はすべてAmazonのサイトで行われます。このサイトは決済や個人情報を扱いません。
-- 「店主おすすめランキング」は売上順位ではなく、店主が選んだ順位として表示しています。
+Vercel にこのリポジトリを Import して「Deploy」するだけです（設定変更なし）。`main` に変更が入るたびに自動で公開し直されます。

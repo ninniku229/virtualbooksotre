@@ -1,0 +1,16 @@
+// 楽天ブックスの表紙画像を自サイト経由で返す小さな中継（3D表示のテクスチャはこの形でないと読み込めないため）。
+// 楽天の画像サーバー以外のURLは受け付けません。
+const ALLOWED = new Set(['thumbnail.image.rakuten.co.jp', 'shop.r10s.jp', 'tshop.r10s.jp']);
+
+export default async function handler(req, res) {
+  let u;
+  try { u = new URL(String(req.query.u || '')); } catch { return res.status(400).send('bad url'); }
+  if (u.protocol !== 'https:' || !ALLOWED.has(u.hostname)) return res.status(400).send('not allowed');
+  const r = await fetch(u, { redirect: 'error' }).catch(() => null);
+  if (!r || !r.ok) return res.status(502).send('upstream error');
+  const type = r.headers.get('content-type') || '';
+  if (!type.startsWith('image/')) return res.status(502).send('not an image');
+  res.setHeader('Content-Type', type);
+  res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');
+  res.send(Buffer.from(await r.arrayBuffer()));
+}

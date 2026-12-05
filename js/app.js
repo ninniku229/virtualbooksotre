@@ -3,11 +3,18 @@ const CFG = window.SHOP_CONFIG || {};
 const ASSOC_TAG = (CFG.associateTag || '').trim();
 const DISC = CFG.disclosure || 'Amazonのアソシエイトとして、当サイトは適格販売により収入を得ています。';
 const GENRES = {};
-for (const [g, list] of Object.entries(window.SHOP_BOOKS || {})) GENRES[g] = list.map(b => [b.title, b.author, b.desc || '', (b.asin || '').trim()]);
+const SRC = window.SHOP_SOURCE || {}, RAKUTEN = SRC.name === 'rakuten';
+for (const [g, list] of Object.entries(window.SHOP_BOOKS || {})) GENRES[g] = list.map(b => [b.title, b.author, b.desc || '', (b.asin || '').trim(), {url: b.url || '', img: b.image || '', col: b.color || ''}]);
 const GN = Object.keys(GENRES);
 const PAL = ['#f2ece0','#1f2f4a','#c9b48a','#7a2e2a','#e8e2d4','#3d5a3a','#d8cdb8','#2f4a6b','#b8603a','#f4f0e6','#5a4a3a','#8aa0a8','#e9dcc0','#2a2a2a'];
 const kindleSearch = q => 'https://www.amazon.co.jp/s?k=' + encodeURIComponent(q) + '&i=digital-text' + (ASSOC_TAG ? '&tag=' + encodeURIComponent(ASSOC_TAG) : '');
+const rakutenAff = url => SRC.affiliateId ? 'https://hb.afl.rakuten.co.jp/hgc/' + encodeURIComponent(SRC.affiliateId) + '/?pc=' + encodeURIComponent(url) + '&m=' + encodeURIComponent(url) : url;
+const rakutenSearch = q => rakutenAff('https://books.rakuten.co.jp/search?sitem=' + encodeURIComponent(q));
 const amazonUrl = b => b.asin ? 'https://www.amazon.co.jp/dp/' + encodeURIComponent(b.asin) + (ASSOC_TAG ? '?tag=' + encodeURIComponent(ASSOC_TAG) : '') : kindleSearch(b.t + ' ' + b.a);
+// 売っている場所: 楽天のデータから来た本は楽天ブックスへ（楽天の規約）、それ以外はAmazonへ
+const buyUrl = b => b.url || amazonUrl(b);
+const buyLabel = b => b.url ? '楽天ブックスで見る' : 'AmazonでKindle版を見る';
+const mkBook = (b, g, col) => ({t: b[0], a: b[1], d: b[2], asin: b[3], url: b[4].url, img: b[4].img, col: b[4].col || col, genre: g});
 const FH = 4.5, CEIL = 9, X = 10, Z = 14;
 
 const cv = document.getElementById('c');
@@ -90,15 +97,15 @@ function rowTex(gi, v) {
     while (true) {
       const th = (0.03 + rnd() * 0.03) * PXM, h = (0.25 + rnd() * 0.13) * PXM;
       if (x + th > CW - 6) break;
-      const b = list[Math.floor(rnd() * list.length)], col = PAL[Math.floor(rnd() * PAL.length)], top = CH - h;
-      const light = parseInt(col.slice(1, 3), 16) > 0xb0;
+      const b = list[Math.floor(rnd() * list.length)], col = b[4].col || PAL[Math.floor(rnd() * PAL.length)], top = CH - h;
+      const light = isLight(col);
       g.fillStyle = col; g.fillRect(x, top, th, h);
       const gr = g.createLinearGradient(x, 0, x + th, 0); gr.addColorStop(0, 'rgba(0,0,0,.18)'); gr.addColorStop(.45, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(0,0,0,.22)'); g.fillStyle = gr; g.fillRect(x, top, th, h);
       const fg = light ? '#2b2118' : '#f6eedc', acc = light ? '#9a3a2a' : '#d8b46a';
       g.fillStyle = acc; g.fillRect(x, top + 12, th, 2); g.fillRect(x, CH - 16, th, 2);
       g.fillStyle = fg; vText(g, b[0], x + th / 2, top + 22, Math.min(th * 0.66, 30), h - 120);
       g.fillStyle = acc; vText(g, b[1], x + th / 2, CH - 90, Math.min(th * 0.42, 15), 70);
-      segs.push({x0: x, x1: x + th, h, bk: {t: b[0], a: b[1], d: b[2], genre: GN[gi], col}});
+      segs.push({x0: x, x1: x + th, h, bk: mkBook(b, GN[gi], col)});
       x += th + 1.5;
       if (rnd() < 0.05) x += 30 + rnd() * 60;
     }
@@ -133,12 +140,22 @@ function sofa(x, y, z, rot, mat, w = 2.0) { const g = new THREE.Group(); put(g, 
 function table(x, y, z, w, d, h = 0.45) { put(scene, box(w, 0.05, d), oak, x, y + h, z); put(scene, box(w * 0.7, h, d * 0.6), oakD, x, y + h / 2, z); block(x - w / 2, x + w / 2, z - d / 2, z + d / 2, y > 2 ? 1 : 0); }
 function plant(x, y, z, s = 1) { put(scene, new THREE.CylinderGeometry(0.25 * s, 0.2 * s, 0.5 * s, 16), pot, x, y + 0.25 * s, z); [[0, 1.0, 0, .45], [.2, 1.35, .1, .35], [-.18, 1.3, -.12, .32]].forEach(([dx, dy, dz, r], i) => put(scene, new THREE.SphereGeometry(r * s, 12, 10), i ? leaf2 : leaf, x + dx * s, y + dy * s, z + dz * s)); block(x - .3 * s, x + .3 * s, z - .3 * s, z + .3 * s, y > 2 ? 1 : 0); }
 const feats = [];
-function coverCanvas(b, col) { const light = parseInt(col.slice(1, 3), 16) > 0xb0; return canvas(300, 420, g => { g.fillStyle = col; g.fillRect(0, 0, 300, 420); g.strokeStyle = light ? '#9a3a2a' : '#d8b46a'; g.lineWidth = 3; g.strokeRect(16, 16, 268, 388); g.fillStyle = light ? '#2b2118' : '#f6eedc'; vText(g, b.t, 190, 50, 46, 300); g.fillStyle = light ? '#9a3a2a' : '#d8b46a'; vText(g, b.a, 90, 200, 24, 180); }); }
+function isLight(col) { const n = parseInt(col.slice(1), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150; }
+// 本物の表紙を3Dの平積みに貼る。自サイトの /api/cover 経由で読む（Vercel上でだけ動く。読めなければ生成した表紙のまま）
+const texLoader = new THREE.TextureLoader();
+function loadCover(b, mat) {
+  if (!b.img || location.protocol === 'file:') return;
+  texLoader.load('/api/cover?u=' + encodeURIComponent(b.img), t => { t.anisotropy = ANI; mat.map = t; mat.needsUpdate = true; }, undefined, () => {});
+}
+const coverSrc = b => b.img || coverCanvas(b, b.col).toDataURL();
+const coverAlt = b => b.t + (b.img ? 'の表紙' : 'の表紙（イメージ）');
+function coverCanvas(b, col) { const light = isLight(col); return canvas(300, 420, g => { g.fillStyle = col; g.fillRect(0, 0, 300, 420); g.strokeStyle = light ? '#9a3a2a' : '#d8b46a'; g.lineWidth = 3; g.strokeRect(16, 16, 268, 388); g.fillStyle = light ? '#2b2118' : '#f6eedc'; vText(g, b.t, 190, 50, 46, 300); g.fillStyle = light ? '#9a3a2a' : '#d8b46a'; vText(g, b.a, 90, 200, 24, 180); }); }
 function displayTable(x, y, z, w, d, picks) {
   table(x, y, z, w, d, 0.75);
-  picks.forEach(([gi, bi], i) => { const b = GENRES[GN[gi]][bi], col = PAL[(gi * 5 + bi * 3) % PAL.length], bk = {t: b[0], a: b[1], d: b[2], asin: b[3], genre: GN[gi], col};
+  picks.forEach(([gi, bi], i) => { gi %= GN.length; const L = GENRES[GN[gi]]; bi %= L.length; const b = L[bi], bk = mkBook(b, GN[gi], PAL[(gi * 5 + bi * 3) % PAL.length]), col = bk.col;
     const per = Math.ceil(picks.length / 2), cx = x - w / 2 + (w / per) * (i % per + 0.5), cz = z + (i < per ? -d / 4 : d / 4);
-    const m = put(scene, box(0.3, 0.04, 0.42), [pageM, pageM, new THREE.MeshLambertMaterial({map: tex(coverCanvas(bk, col))}), pageM, pageM, pageM], cx, y + 0.8, cz);
+    const cm = new THREE.MeshLambertMaterial({map: tex(coverCanvas(bk, col))}), m = put(scene, box(0.3, 0.04, 0.42), [pageM, pageM, cm, pageM, pageM, pageM], cx, y + 0.8, cz);
+    loadCover(bk, cm);
     m.rotation.y = (rnd() - 0.5) * 0.3; m.userData = {bk, flat: true, y0: y + 0.8}; feats.push(m); });
 }
 function tree(x, z) { put(scene, new THREE.CylinderGeometry(0.18, 0.3, 6.5, 12), M(0x8a6a4a), x, 3.25, z); put(scene, new THREE.CylinderGeometry(0.9, 0.8, 0.5, 24), oakD, x, 0.25, z); [[0, 6.6, 0, 1.6], [1, 5.9, .4, 1.2], [-1, 6.0, -.3, 1.25], [.2, 7.4, -.6, 1.1], [-.3, 5.4, .9, 1.0]].forEach(([dx, dy, dz, r], i) => put(scene, new THREE.SphereGeometry(r, 16, 12), i % 2 ? leaf2 : leaf, x + dx, dy, z + dz)); block(x - .9, x + .9, z - .9, z + .9, 0); }
@@ -170,11 +187,18 @@ function layout() {
 }
 
 // ---- 追加機能: 検索端末・ランキング・ガチャ・NPC ----
-const ALL = GN.flatMap((g, gi) => GENRES[g].map((b, bi) => ({t: b[0], a: b[1], d: b[2], asin: b[3], genre: g, col: PAL[(gi * 5 + bi * 3) % PAL.length]})));
+const ALL = GN.flatMap((g, gi) => GENRES[g].map((b, bi) => mkBook(b, g, PAL[(gi * 5 + bi * 3) % PAL.length])));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const byTitle = t => ALL.find(b => b.t === t);
 // ランキングは手入力のサンプル。本番では自サイトのクリック数などから作る想定
-const RANKING = (window.SHOP_RANKING || []).map(byTitle).filter(Boolean);
+const RANKING = (window.SHOP_RANKING || []).map((r, i) => {
+  if (typeof r === 'string') return byTitle(r);
+  const hit = byTitle(r.title); if (hit) return hit;
+  const b = mkBook([r.title, r.author, r.desc || '', (r.asin || '').trim(), {url: r.url || '', img: r.image || '', col: r.color || ''}], '売れ筋', PAL[(i * 7) % PAL.length]);
+  ALL.push(b); return b;
+}).filter(Boolean);
+const RANK_TITLE = RAKUTEN ? '楽天ブックス 売れ筋ランキング' : '店主おすすめランキング';
+const RANK_LEAD = RAKUTEN ? `楽天ブックスで今売れている順です（${SRC.updated || ''} 更新・毎朝入れ替え）。` : '店主が選んだ順位です。売上の順位ではありません。';
 const props = [];
 function prop(obj, action) { obj.traverse(m => { if (m.isMesh) { m.userData.action = action; props.push(m); } }); }
 function screenTex(w, h, draw) { const c = canvas(w, h, draw); const t = tex(c); return new THREE.MeshBasicMaterial({map: t}); }
@@ -183,7 +207,7 @@ function label(g, text, x, y, size, color, align = 'left', weight = 700, fam = '
 function kiosk(x, y, z, rot) {
   const g = new THREE.Group();
   put(g, box(0.46, 1.0, 0.36), oak, 0, 0.5, 0);
-  const mat = screenTex(512, 380, (c, w, h) => { const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#24465a'); gr.addColorStop(1, '#173041'); c.fillStyle = gr; c.fillRect(0, 0, w, h); c.strokeStyle = '#f6eedc'; c.lineWidth = 10; c.beginPath(); c.arc(256, 120, 44, 0, 7); c.stroke(); c.beginPath(); c.moveTo(288, 152); c.lineTo(330, 194); c.stroke(); label(c, '本をさがす', 256, 250, 58, '#f6eedc', 'center', 700, '"Shippori Mincho",serif'); label(c, '店にない本もKindleで探せます', 256, 320, 26, '#bcd4e0', 'center', 400); });
+  const mat = screenTex(512, 380, (c, w, h) => { const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#24465a'); gr.addColorStop(1, '#173041'); c.fillStyle = gr; c.fillRect(0, 0, w, h); c.strokeStyle = '#f6eedc'; c.lineWidth = 10; c.beginPath(); c.arc(256, 120, 44, 0, 7); c.stroke(); c.beginPath(); c.moveTo(288, 152); c.lineTo(330, 194); c.stroke(); label(c, '本をさがす', 256, 250, 58, '#f6eedc', 'center', 700, '"Shippori Mincho",serif'); label(c, '店にない本もネット書店で探せます', 256, 320, 26, '#bcd4e0', 'center', 400); });
   const fr = put(g, box(0.66, 0.5, 0.05), dark, 0, 1.22, 0.02); fr.rotation.x = -0.4;
   const s = put(g, new THREE.PlaneGeometry(0.6, 0.445), mat, 0, 1.22 + 0.01, 0.05); s.rotation.x = -0.4; s.position.z = 0.03 + 0.026;
   g.position.set(x, y, z); g.rotation.y = rot; scene.add(g); prop(g, openSearch);
@@ -197,7 +221,7 @@ function drawRank() {
   const g = rankC.getContext('2d'), w = 1024, h = 576;
   const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#1b2b36'); gr.addColorStop(1, '#2c2219'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
   if (rankPage < 2) {
-    label(g, '店主おすすめランキング', 48, 62, 50, '#f6eedc', 'left', 700, '"Shippori Mincho",serif');
+    label(g, RANK_TITLE, 48, 62, RAKUTEN ? 42 : 50, '#f6eedc', 'left', 700, '"Shippori Mincho",serif');
     label(g, (rankPage ? '6〜10位' : '1〜5位'), w - 48, 66, 24, '#bfae92', 'right', 400);
     g.fillStyle = '#d8b46a'; g.fillRect(48, 104, w - 96, 2);
     RANKING.slice(rankPage * 5, rankPage * 5 + 5).forEach((b, i) => {
@@ -210,7 +234,7 @@ function drawRank() {
   } else {
     label(g, '店内のお楽しみ', 48, 62, 50, '#f6eedc', 'left', 700, '"Shippori Mincho",serif');
     g.fillStyle = '#d8b46a'; g.fillRect(48, 104, w - 96, 2);
-    [['運命の一冊ガチャ', '1F入口の右。今日のあなたに合う一冊を引けます'], ['本の検索端末', '入口の両側と2F。店にない本もKindleで探せます'], ['書店員に話しかける', '今日のおすすめを教えてくれます']].forEach(([a, b], i) => { label(g, a, 60, 180 + i * 130, 44, '#e8b85a', 'left', 700, '"Shippori Mincho",serif'); label(g, b, 62, 228 + i * 130, 26, '#d8cdb8', 'left', 400); });
+    [['運命の一冊ガチャ', '1F入口の右。今日のあなたに合う一冊を引けます'], ['本の検索端末', '入口の両側と2F。店にない本もネット書店で探せます'], ['書店員に話しかける', '今日のおすすめを教えてくれます']].forEach(([a, b], i) => { label(g, a, 60, 180 + i * 130, 44, '#e8b85a', 'left', 700, '"Shippori Mincho",serif'); label(g, b, 62, 228 + i * 130, 26, '#d8cdb8', 'left', 400); });
   }
   rankT.needsUpdate = true;
 }
@@ -285,20 +309,21 @@ function closeTalk() { $('talk').classList.remove('open'); if (talking) talking.
 // モーダル
 function openModal(html) { $('mbody').innerHTML = html; $('modal').classList.add('open'); }
 function closeModal() { $('modal').classList.remove('open'); }
-const bookRow = (b, extra = '', no = '') => `<li>${no ? `<span class="no">${no}</span>` : ''}<span class="sw" style="background:${esc(b.col)}"></span><span class="tt"><b>${esc(b.t)}</b><span>${esc(b.a)}・${esc(b.genre)}${extra}</span></span><span class="acts"><button class="sbtn" data-open="${ALL.indexOf(b)}">詳しく</button><a class="sbtn dark" href="${esc(amazonUrl(b))}" target="_blank" rel="noopener sponsored">Amazon</a></span></li>`;
+const bookRow = (b, extra = '', no = '') => `<li>${no ? `<span class="no">${no}</span>` : ''}<span class="sw" style="background:${esc(b.col)}"></span><span class="tt"><b>${esc(b.t)}</b><span>${esc(b.a)}・${esc(b.genre)}${extra}</span></span><span class="acts"><button class="sbtn" data-open="${ALL.indexOf(b)}">詳しく</button><a class="sbtn dark" href="${esc(buyUrl(b))}" target="_blank" rel="noopener sponsored">${b.url ? '楽天' : 'Amazon'}</a></span></li>`;
 function openSearch() {
-  openModal(`<h3>本の検索</h3><p class="lead">店内の本は棚まで案内します。店にない本も、AmazonのKindleストアで探せます。</p><input id="q" type="search" placeholder="タイトル・著者名を入力" autocomplete="off" enterkeyhint="search"><ul class="res" id="qr"></ul><p class="disc">${esc(DISC)}</p>`);
+  openModal(`<h3>本の検索</h3><p class="lead">店内の本は棚まで案内します。店にない本も、ネット書店で探せます。</p><input id="q" type="search" placeholder="タイトル・著者名を入力" autocomplete="off" enterkeyhint="search"><ul class="res" id="qr"></ul><p class="disc">${esc(DISC)}</p>`);
   const q = $('q'); q.addEventListener('input', () => renderSearch(q.value)); renderSearch('');
   if (!matchMedia('(pointer:coarse)').matches) setTimeout(() => q.focus(), 30);
 }
 function renderSearch(raw) {
   const q = raw.trim(), r = $('qr');
-  if (!q) { r.innerHTML = `<li><span class="tt"><span>店内には ${ALL.length} 冊あります。例: 宮沢賢治、乱歩、こころ</span></span></li>`; return; }
+  if (!q) { r.innerHTML = `<li><span class="tt"><span>店内には ${ALL.length} 冊あります。例: ${esc(ALL.slice(0, 3).map(b => b.a.split('・')[0]).join('、'))}</span></span></li>`; return; }
   const hits = ALL.filter(b => b.t.includes(q) || b.a.includes(q));
-  const amz = `<li><span class="tt"><b>「${esc(q)}」をKindleストアで探す</b><span>${hits.length ? '店にない版や関連書籍も見つかります' : 'この本は店頭にありません。Amazonで探せます'}</span></span><span class="acts"><a class="sbtn dark" href="${esc(kindleSearch(q))}" target="_blank" rel="noopener sponsored">Amazonで検索</a></span></li>`;
-  r.innerHTML = hits.slice(0, 20).map(b => bookRow(b, `・1F ${esc(b.genre)}の棚`).replace('<span class="acts">', `<span class="acts"><button class="sbtn" data-go="${esc(b.genre)}">棚へ行く</button>`)).join('') + amz;
+  const ext = hits.length ? '店にない版や関連書籍も見つかります' : 'この本は店頭にありません。ネット書店で探せます';
+  const amz = `<li><span class="tt"><b>「${esc(q)}」をネット書店で探す</b><span>${ext}</span></span><span class="acts">${RAKUTEN ? `<a class="sbtn dark" href="${esc(rakutenSearch(q))}" target="_blank" rel="noopener sponsored">楽天ブックス</a>` : ''}<a class="sbtn${RAKUTEN ? '' : ' dark'}" href="${esc(kindleSearch(q))}" target="_blank" rel="noopener sponsored">AmazonでKindle</a></span></li>`;
+  r.innerHTML = hits.slice(0, 20).map(b => bookRow(b, `・1F ${esc(b.genre)}の棚`).replace('<span class="acts">', `<span class="acts"><button class="sbtn" data-go="${esc(b.genre)}">棚へ行く</button>`.repeat(spots[b.genre] ? 1 : 0))).join('') + amz;
 }
-function openRanking() { openModal(`<h3>店主おすすめランキング</h3><p class="lead">店主が選んだ順位です。売上の順位ではありません。</p><ul class="res">${RANKING.map((b, i) => bookRow(b, '', i + 1)).join('')}</ul><p class="disc">${esc(DISC)}</p>`); }
+function openRanking() { openModal(`<h3>${RANK_TITLE}</h3><p class="lead">${esc(RANK_LEAD)}</p><ul class="res">${RANKING.map((b, i) => bookRow(b, '', i + 1)).join('')}</ul><p class="disc">${esc(DISC)}</p>`); }
 const FORTUNE = [['大吉', '思いきって、分厚い一冊に手を伸ばす日。'], ['中吉', '昔読んだ本を、もう一度ひらくと良い日。'], ['小吉', '短い話をひとつ、寝る前に。'], ['吉', '帯の言葉に、ヒントがあります。'], ['末吉', '気になった本は、リストに入れておくと吉。']];
 function openGacha() {
   spinUntil = performance.now() + 1000;
@@ -306,14 +331,15 @@ function openGacha() {
   setTimeout(() => {
     if (!$('modal').classList.contains('open')) return;
     const b = ALL[Math.floor(Math.random() * ALL.length)], f = FORTUNE[Math.floor(Math.random() * FORTUNE.length)];
-    $('mbody').innerHTML = `<h3>運命の一冊</h3><div class="fortune"><div class="lv">${f[0]}</div><p class="lead">${esc(f[1])}</p><img src="${coverCanvas(b, b.col).toDataURL()}" alt="${esc(b.t)}の表紙（イメージ）"><b>${esc(b.t)}</b><div class="lead">${esc(b.a)}</div><div class="acts" style="justify-content:center"><button class="sbtn" data-open="${ALL.indexOf(b)}">詳しく</button><a class="sbtn dark" href="${esc(amazonUrl(b))}" target="_blank" rel="noopener sponsored">AmazonでKindle版を見る</a><button class="sbtn" data-gacha="1">もう一回</button></div></div><p class="disc">${esc(DISC)}</p>`;
+    $('mbody').innerHTML = `<h3>運命の一冊</h3><div class="fortune"><div class="lv">${f[0]}</div><p class="lead">${esc(f[1])}</p><img src="${esc(coverSrc(b))}" alt="${esc(coverAlt(b))}"><b>${esc(b.t)}</b><div class="lead">${esc(b.a)}</div><div class="acts" style="justify-content:center"><button class="sbtn" data-open="${ALL.indexOf(b)}">詳しく</button><a class="sbtn dark" href="${esc(buyUrl(b))}" target="_blank" rel="noopener sponsored">${buyLabel(b)}</a><button class="sbtn" data-gacha="1">もう一回</button></div></div><p class="disc">${esc(DISC)}</p>`;
   }, 1000);
 }
 
 // あとで買うリスト（この端末のブラウザにだけ保存）
 let WL = []; try { WL = JSON.parse(localStorage.getItem('komorebi-list')) || []; } catch (e) {}
-function saveWL() { try { localStorage.setItem('komorebi-list', JSON.stringify(WL.map(b => b.t))); } catch (e) {} $('wln').textContent = WL.length; }
-WL = WL.map(t => byTitle(typeof t === 'string' ? t : t.t)).filter(Boolean);
+function saveWL() { try { localStorage.setItem('komorebi-list', JSON.stringify(WL.map(b => ({t: b.t, a: b.a, d: b.d, asin: b.asin, url: b.url, img: b.img, col: b.col, genre: b.genre})))); } catch (e) {} $('wln').textContent = WL.length; }
+WL = WL.map(t => byTitle(typeof t === 'string' ? t : t.t) || (typeof t === 'object' && t && t.t ? (ALL.push(t), t) : null)).filter(Boolean);
+document.getElementById('wln').textContent = WL.length;
 function openWishlist() {
   openModal(`<h3>あとで買うリスト</h3><p class="lead">このブラウザにだけ保存されます。</p><ul class="res">${WL.length ? WL.map(b => bookRow(b).replace('<span class="acts">', `<span class="acts"><button class="sbtn" data-rm="${esc(b.t)}">外す</button>`)).join('') : '<li><span class="tt"><span>まだ入っていません。本を手に取って「あとで買う」を押すと、ここに並びます。</span></span></li>'}</ul><p class="disc">${esc(DISC)}</p>`);
 }
@@ -384,13 +410,14 @@ const panel = document.getElementById('panel'), $ = id => document.getElementByI
 let cur = null;
 function openPanel(b) {
   cur = b; closeModal();
-  $('pcover').src = coverCanvas(b, b.col).toDataURL(); $('pcover').alt = b.t + 'の表紙（イメージ）';
+  $('pcover').src = coverSrc(b); $('pcover').alt = coverAlt(b);
   $('ptitle').textContent = b.t; $('pauthor').textContent = b.a; $('pgenre').textContent = b.genre; $('pdesc').textContent = b.d;
-  $('pbuy').href = amazonUrl(b); syncWLBtn(); panel.classList.add('open'); $('hint').style.opacity = 0;
+  $('pbuy').href = buyUrl(b); $('pbuy').textContent = buyLabel(b); syncWLBtn(); panel.classList.add('open'); $('hint').style.opacity = 0;
 }
 function syncWLBtn() { $('pwl').textContent = cur && WL.some(x => x.t === cur.t) ? 'リストに入っています（外す）' : 'あとで買うリストに入れる'; }
 $('pwl').addEventListener('click', () => { if (!cur) return; const i = WL.findIndex(x => x.t === cur.t); if (i >= 0) WL.splice(i, 1); else WL.push(byTitle(cur.t) || cur); saveWL(); syncWLBtn(); });
 $('pdisc').textContent = DISC;
+if (RAKUTEN) { $('sub').textContent = `楽天ブックスの売れ筋を毎朝入れ替え（${SRC.updated || ''}）`; $('pcredit').hidden = false; }
 function closePanel() { panel.classList.remove('open'); setHover(null); }
 $('close').addEventListener('click', closePanel);
 $('wl').addEventListener('click', openWishlist);
