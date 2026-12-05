@@ -86,10 +86,31 @@ function wallLine(axis, c, a, b, y0, y1, ops = [], mat = wallM, opt = {}) {
     segBlock(axis, c, q, b, lv);
   }
 }
-const winC = canvas(512, 576, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#bcdcec'); gr.addColorStop(.7, '#e6f0ee'); gr.addColorStop(1, '#f4efe2'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(110,150,90,.55)'; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(i * 64 + 20, h - 40 + (i % 3) * 10, 60 + (i % 4) * 14, 0, 7); g.fill(); } g.fillStyle = '#9c7a56'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10); g.fillRect(0, 0, 10, h); g.fillRect(w / 2 - 5, 0, 10, h); });
+// 窓の外の景色。見ている人の時刻に合わせて、朝・昼・夕方・夜の空に変わる
+const SKIES = {
+  night: {sky: ['#0d1630', '#1b2847', '#2b3452'], tree: 'rgba(18,28,30,.85)', stars: true, hemi: 0.82, sun: 0.0},
+  dawn: {sky: ['#62729e', '#e7aa8c', '#f7dab6'], tree: 'rgba(70,92,72,.65)', hemi: 0.9, sun: 0.25},
+  day: {sky: ['#bcdcec', '#e6f0ee', '#f4efe2'], tree: 'rgba(110,150,90,.55)', hemi: 0.95, sun: 0.45},
+  evening: {sky: ['#95b9d6', '#f2d3a6', '#f6c68e'], tree: 'rgba(96,120,78,.6)', hemi: 0.93, sun: 0.38},
+  dusk: {sky: ['#36457a', '#d97c5c', '#f2a86c'], tree: 'rgba(48,50,46,.75)', hemi: 0.87, sun: 0.15},
+};
+function skyNow(d = new Date()) { const h = d.getHours() + d.getMinutes() / 60; return h < 4.5 || h >= 19.5 ? 'night' : h < 6.5 ? 'dawn' : h < 16 ? 'day' : h < 17.5 ? 'evening' : 'dusk'; }
+function drawWindow(g, w, h, k) {
+  const S = SKIES[k], gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, S.sky[0]); gr.addColorStop(.7, S.sky[1]); gr.addColorStop(1, S.sky[2]); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  if (S.stars) { let sd = 9; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647; g.fillStyle = 'rgba(255,246,220,.85)'; for (let i = 0; i < 40; i++) { g.beginPath(); g.arc(r() * w, r() * h * 0.6, 0.8 + r() * 1.4, 0, 7); g.fill(); } }
+  g.fillStyle = S.tree; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(i * 64 + 20, h - 40 + (i % 3) * 10, 60 + (i % 4) * 14, 0, 7); g.fill(); }
+  g.fillStyle = '#9c7a56'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10); g.fillRect(0, 0, 10, h); g.fillRect(w / 2 - 5, 0, 10, h);
+}
+let skyKey = skyNow();
+const winC = canvas(512, 576, (g, w, h) => drawWindow(g, w, h, skyKey)), winTex = [], LIGHT = {};
+function applySky() { // 時間帯が変わったら窓と光を描きかえる（数分ごとに確認）
+  const k = skyNow(); if (k === skyKey && LIGHT.done) return; skyKey = k; LIGHT.done = true;
+  drawWindow(winC.getContext('2d'), winC.width, winC.height, k); winTex.forEach(t => { t.needsUpdate = true; });
+  if (LIGHT.hemi) { LIGHT.hemi.intensity = SKIES[k].hemi; LIGHT.sun.intensity = SKIES[k].sun; }
+}
 // 窓の壁（ry はこちら向きの回転）。歩いて抜けられないよう、両方の階に当たり判定も置く
 function winWall(axis, c, a, b, y0, y1, ry, rx, rY, lvs = [0, 1]) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a, y1 - y0), new THREE.MeshBasicMaterial({map: tex(winC, rx, rY)}));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a, y1 - y0), new THREE.MeshBasicMaterial({map: (winTex[winTex.length] = tex(winC, rx, rY))}));
   if (axis === 'x') m.position.set(c, (y0 + y1) / 2, (a + b) / 2); else m.position.set((a + b) / 2, (y0 + y1) / 2, c);
   m.rotation.y = ry; scene.add(m); occluders.push(m); lvs.forEach(lv => segBlock(axis, c, a, b, lv));
 }
@@ -140,7 +161,7 @@ function building() {
   // 西の書庫: 西の上半分と南は窓、北の壁に本棚の扉
   wallLine('x', -26, -Z, Z, 0, FH); winWall('x', -26, -Z, Z, FH, CEIL, Math.PI / 2, 7, 1, [1]);
   winWall('z', Z, -26, -X, 0, CEIL, Math.PI, 4, 2);
-  wallLine('z', -Z - 0.03, -26, -X, 0, FH, [[...DOORS.secret, 0, 2.25]]); wallLine('z', -Z - 0.03, -26, -X, FH, CEIL);
+  wallLine('z', -Z - 0.03, -26, -X, 0, FH, [[...DOORS.secret, 0, 1.9]]); wallLine('z', -Z - 0.03, -26, -X, FH, CEIL);
   segBlock('z', -Z - 0.03, DOORS.secret[0], DOORS.secret[1], 0); secretBlk = blocks[blocks.length - 1]; // 扉が開くまでは通れない
   ceilPlane(-26, -X, -Z, Z, CEIL);
   // 北の小部屋: 天井の低い小部屋が扉でつながる
@@ -153,15 +174,16 @@ function building() {
   // 隠し書斎
   const green = M(0x55704f);
   wallLine('x', -22, -21, -Z, 0, 3.2, [], green); wallLine('x', -12, -21, -Z, 0, 3.2, [], green); wallLine('z', -21, -22, -12, 0, 3.2, [], green);
-  wallLine('z', -Z - 0.09, -22, -12, 0, 3.2, [[...DOORS.secret, 0, 2.25]], green, {t: 0.02, noBlock: true, noOcc: true});
+  wallLine('z', -Z - 0.09, -22, -12, 0, 3.2, [[...DOORS.secret, 0, 1.9]], green, {t: 0.02, noBlock: true, noOcc: true});
   ceilPlane(-22, -12, -21, -Z, 3.2, M(0x7a5a40));
   // ダウンライト（ホール1F天井・回廊の下・小部屋）
-  for (let x = -8; x <= 8; x += 4) for (let z = -12; z <= 12; z += 4) if (onFloor(x, z, FH) && !inStair(x, z)) downlight(x, FH - 0.3, z);
-  for (let z = -12; z <= 2; z += 4) downlight(-24, FH - 0.3, z);
-  for (const x of [-6.7, 0, 6.7]) for (const z of [-18, -26]) downlight(x, NW - 0.01, z);
+  for (let x = -8; x <= 8; x += 4) for (let z = -12; z <= 12; z += 4) if (onFloor(x, z, FH) && !inStair(x, z)) downlight(x, FH - 0.55, z);
+  for (let z = -12; z <= 2; z += 4) downlight(-24, FH - 0.55, z);
+  for (const x of [-6.7, 0, 6.7]) for (const z of [-18, -26]) downlight(x, NW - 0.3, z);
   // 照明
-  scene.add(new THREE.HemisphereLight(0xfff8ee, 0xc8ab88, 0.95));
-  const sun = new THREE.DirectionalLight(0xfff0d8, 0.45); sun.position.set(10, 12, 6); scene.add(sun);
+  LIGHT.hemi = new THREE.HemisphereLight(0xfff8ee, 0xc8ab88, 0.95); scene.add(LIGHT.hemi);
+  const sun = LIGHT.sun = new THREE.DirectionalLight(0xfff0d8, 0.45); sun.position.set(10, 12, 6); scene.add(sun);
+  applySky(); setInterval(applySky, 3 * 60 * 1000);
   [[0, 6.6, 0], [-6, 3, -6], [-6, 7.5, 9], [-18, 7, 0], [0, 3.6, -22]].forEach(p => { const L = new THREE.PointLight(0xffe2b8, 0.5, 18, 1.5); L.position.set(...p); scene.add(L); });
   const lamp = new THREE.PointLight(0xffc880, 0.7, 9, 1.5); lamp.position.set(-17, 2.6, -17.5); scene.add(lamp);
   // 吹き抜けのペンダント
@@ -176,6 +198,63 @@ function building() {
   // 階段（ホールの右側と、書庫の西の奥）
   stairs(6.8, 2.4, 6, -3);
   stairs(-24.8, 2.4, 12, 3); // 登り口の前に2mの余裕をとる
+  architecture();
+}
+
+// ---- 木の建築: 縦格子（ルーバー）・重ねた天井の格子・やわらかい間接光 ----
+// 細い木材を重ねて、壁の上部と天井を包む（実在の建物の複製ではなく、木の格子の作風を参考にしたもの）
+const slatM = M(0xdcb486), slatM2 = M(0xc99d6c), ledM = new THREE.MeshBasicMaterial({color: 0xfff0cc});
+const glowM = new THREE.MeshBasicMaterial({map: tex(canvas(32, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#fbeedb'); gr.addColorStop(0.75, '#f7e2c0'); gr.addColorStop(1, '#fff4dc'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }))});
+const q20 = v => Math.round(v * 20) / 20;
+// 壁の前に縦格子。dir は部屋側の向き（+1/-1）。gaps: [a, b, この高さより上だけ格子（Infinityなら置かない）]
+function louver(axis, c, a, b, y0, y1, dir, gaps = [], step = 0.13) {
+  const gy0 = gaps.some(([, , t]) => isFinite(t)) ? Math.max(y0, ...gaps.filter(([, , t]) => isFinite(t)).map(([, , t]) => t)) : y0;
+  const pl = new THREE.Mesh(new THREE.PlaneGeometry(b - a, y1 - gy0), glowM);
+  if (axis === 'x') { pl.position.set(c + dir * 0.012, (gy0 + y1) / 2, (a + b) / 2); pl.rotation.y = dir * Math.PI / 2; } else { pl.position.set((a + b) / 2, (gy0 + y1) / 2, c + dir * 0.012); pl.rotation.y = dir > 0 ? 0 : Math.PI; }
+  scene.add(pl);
+  for (let u = a + step / 2; u < b; u += step) {
+    const gp = gaps.find(([p, q]) => u > p - 0.12 && u < q + 0.12), lo = gp ? Math.max(y0, gp[2]) : y0;
+    if (lo >= y1 - 0.1) continue;
+    const hh = q20(y1 - lo);
+    if (axis === 'x') put(scene, box(0.1, hh, 0.035), slatM, c + dir * 0.08, lo + hh / 2, u); else put(scene, box(0.035, hh, 0.1), slatM, u, lo + hh / 2, c + dir * 0.08);
+  }
+  // 格子の足もとに、間接照明の光の線
+  if (axis === 'x') put(scene, box(0.03, 0.025, b - a), ledM, c + dir * 0.15, y0 + 0.02, (a + b) / 2); else put(scene, box(b - a, 0.025, 0.03), ledM, (a + b) / 2, y0 + 0.02, c + dir * 0.15);
+}
+// 天井に細い木の格子を2層に重ねる
+function battens(x0, x1, z0, z1, y, fine = 0.32, coarse = 1.6) {
+  const L = q20(z1 - z0), W = q20(x1 - x0);
+  for (let x = x0 + fine / 2; x < x1; x += fine) put(scene, box(0.05, 0.08, L), slatM, x, y - 0.06, (z0 + z1) / 2);
+  for (let z = z0 + coarse / 2; z < z1; z += coarse) put(scene, box(W, 0.14, 0.09), slatM2, (x0 + x1) / 2, y - 0.17, z);
+}
+// 吹き抜けのふちを包む短い縦格子
+function fascia(axis, c, a, b, dir, skip = []) { for (let u = a + 0.06; u < b; u += 0.12) { if (skip.some(([p, q]) => u > p && u < q)) continue; if (axis === 'x') put(scene, box(0.08, 0.95, 0.03), slatM, c + dir * 0.06, FH - 0.37, u); else put(scene, box(0.03, 0.95, 0.08), slatM, u, FH - 0.37, c + dir * 0.06); } }
+function architecture() {
+  const door = (list, t = 3.0) => list.map(([a, b]) => [a, b, t]);
+  // メインホール: 西と北の壁の上部（1Fは2階の床まで、2Fは天井まで）
+  louver('x', -X, -Z, Z, 2.45, FH - 0.28, 1, door(DOORS.hallW));
+  louver('x', -X, -Z, Z, FH + 2.45, CEIL, 1, [[...DOORS.bridge, FH + 3.0]]);
+  louver('z', -Z, -X, X, 2.45, FH - 0.28, 1, door(DOORS.hallN));
+  louver('z', -Z, -X, X, FH + 2.45, CEIL, 1);
+  battens(-X, X, -Z, Z, CEIL);
+  fascia('x', -4, -6, 6, 1); fascia('x', 4, -6, 6, -1); fascia('z', -6, -4, 4, 1, [[0.3, 3.3]]); // ランキングのモニターがつり下がる所は空ける fascia('z', 6, -4, 4, -1);
+  // 西の書庫: 東と北の壁の上部、天井
+  louver('x', -X - 0.06, -Z, Z, 2.45, CEIL, -1, [...door(DOORS.hallW), [-1.25, 1.25, Infinity]]);
+  louver('z', -Z - 0.06, -26, -X, 2.45, CEIL, 1);
+  battens(-26, -X, -Z, Z, CEIL);
+  // 2階の床の裏（1Fの天井）にも格子
+  FLOORS.filter(f => f[4] === FH).forEach(f => battens(f[0], f[1], f[2], f[3], FH - 0.28, 0.32, 1.6));
+  // 北の小部屋: 壁の上部の格子と天井の格子（星の小部屋は星空のまま）
+  const D = DOORS, rooms = [[-X, -3.33, -22, -Z, {E: [D.nA], N: [D.nE]}], [-3.33, 3.33, -22, -Z, {S: [D.hallN[0]], W: [D.nA], E: [D.nC]}], [3.33, X, -22, -Z, {S: [D.hallN[1]], W: [D.nC]}],
+    [-X, -3.33, -30, -22, {S: [D.nE], E: [D.nB], noN: true}], [-3.33, 3.33, -30, -22, {W: [D.nB], E: [D.nD]}]];
+  rooms.forEach(([x0, x1, z0, z1, d]) => {
+    const g = k => door(d[k] || []);
+    if (!d.noN) louver('z', z0 + 0.03, x0, x1, 2.45, NW - 0.25, 1, g('N'), 0.16);
+    louver('z', z1 - 0.06, x0, x1, 2.45, NW - 0.25, -1, g('S'), 0.16);
+    louver('x', x0 + 0.03, z0, z1, 2.45, NW - 0.25, 1, g('W'), 0.16);
+    louver('x', x1 - 0.03, z0, z1, 2.45, NW - 0.25, -1, g('E'), 0.16);
+  });
+  battens(-X, 3.33, -30, -Z, NW, 0.32, 1.2); battens(3.33, X, -22, -Z, NW, 0.32, 1.2);
 }
 
 // ---- 本棚 ----
@@ -210,20 +289,20 @@ const signCache = {};
 function signMat(text) { return signCache[text] || (signCache[text] = new THREE.MeshLambertMaterial({map: tex(canvas(512, 80, (g, w, h) => { g.fillStyle = '#f7f1e6'; g.fillRect(0, 0, w, h); g.fillStyle = '#2b2118'; g.font = '700 46px "Shippori Mincho",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 2); }))})); }
 const spots = {}, rows = [], rowGeo = new THREE.PlaneGeometry(PW, PH), signGeo = new THREE.PlaneGeometry(1.1, 0.17);
 function shelf(x, y, z, rot, gi, sd, tall) {
-  // tall: true=天井近くまでの高い書架 / 'mid'=腰より高い中くらいの書架 / false=低い平台書架
+  // 現実の書店の棚のように、どの段も手が届く高さにして本を並べる。いちばん下はストッカー（引き出し）
+  // tall: true=背の高い壁・通路の棚（4段） / 'mid'=中くらいの棚（3段） / false=腰の高さの平台まわりの棚（2段）
   gi = ((gi % GN.length) + GN.length) % GN.length;
-  const MID = tall === 'mid', W = 1.8, D = 0.4, H = MID ? 2.2 : tall ? 4.0 : 1.35, n = MID ? 4 : tall ? 8 : 3, base = 0.1, top = MID ? 1.95 : tall ? 3.75 : 1.32, rh = (top - base) / n, g = new THREE.Group();
+  const MID = tall === 'mid', n = tall === true ? 4 : MID ? 3 : 2, W = 1.8, D = 0.4, base = 0.36, rh = 0.42, top = base + n * rh, H = tall ? top + 0.24 : top + 0.03, g = new THREE.Group();
   put(g, box(W, H, 0.03), oakD, 0, H / 2, -D / 2 + 0.015);
   [-1, 1].forEach(s => put(g, box(0.05, H, D), oak, s * (W / 2 - 0.025), H / 2, 0));
   for (let i = 0; i <= n; i++) put(g, box(W, 0.035, D), oak, 0, base + i * rh, 0);
-  put(g, box(W, base, D), oakD, 0, base / 2, 0);
+  // ストッカー: 引き出し2つと取っ手
+  put(g, box(W - 0.1, base - 0.04, D - 0.02), oakD, 0, (base - 0.04) / 2 + 0.02, 0.01);
+  [-0.43, 0.43].forEach(dx => { put(g, box(0.8, base - 0.1, 0.012), oak, dx, base / 2, D / 2 + 0.006); put(g, box(0.16, 0.022, 0.02), dark, dx, base / 2 + 0.04, D / 2 + 0.018); });
   if (tall) { put(g, box(W, H - top, D), oak, 0, (H + top) / 2, 0); put(g, signGeo, signMat(GN[gi]), 0, (H + top) / 2, D / 2 + 0.003); }
   else { const s = put(g, signGeo, signMat(GN[gi]), 0, H + 0.1, D / 2 - 0.06); s.scale.set(0.8, 0.8, 1); }
   for (let i = 0; i < n; i++) {
-    const y0 = base + i * rh + 0.0175;
-    // 本は目の高さの段（下から3〜5段目）だけ。それ以外の段は飾り
-    if (y0 < 0.9 || y0 > 2.3) { decor(g, y0, rh - 0.06, (Math.abs(Math.round(x * 131 + z * 71 + y * 7)) * 31 + i * 977 + gi * 13 + sd) % 99991 + 1); continue; }
-    const rt = rowTex(gi, (sd + i) % 4);
+    const rt = rowTex(gi, (sd + i) % 4), y0 = base + i * rh + 0.0175;
     const r = put(g, rowGeo, rt.m, 0, y0 + PH / 2, D / 2 - 0.03); r.userData.segs = rt.segs; rows.push(r);
     put(g, box(PW, 0.24, 0.26), pageM, 0, y0 + 0.12, D / 2 - 0.17);
   }
@@ -233,35 +312,12 @@ function shelf(x, y, z, rot, gi, sd, tall) {
   if (tall === true && y === 0 && !spots[GN[gi]]) spots[GN[gi]] = {x, y, z, rot};
   return g;
 }
-// 壁に沿って書架を並べる。axis 'x' は x=c 上で z が a〜b、'z' は z=c 上で x が a〜b。skip の区間（扉など）は空ける
 function shelfRun(axis, c, a, b, y, rot, gi, tall, skip = [], sd = 0) {
   const n = Math.floor((b - a + 0.05) / 1.85), pad = (b - a - n * 1.85) / 2;
   for (let i = 0; i < n; i++) {
     const t = a + pad + 1.85 * (i + 0.5);
     if (skip.some(([p, q]) => t + 0.92 > p && t - 0.92 < q)) continue;
     if (axis === 'x') shelf(c, y, t, rot, gi + Math.floor(i / 2), sd + i, tall); else shelf(t, y, c, rot, gi + Math.floor(i / 2), sd + i, tall);
-  }
-}
-
-// ---- 棚の飾り（本を置かない段に並べる） ----
-const DECO = {pot: M(0xece6da), clay: M(0xc27a52), glazeB: M(0x46657e), glazeG: M(0x7c9a78), glazeY: M(0xe0c27a), basket: M(0xb08a5a), frame: M(0x5a4636), pic: [M(0xd8c7a0), M(0x9fb7c0), M(0xd3a99a), M(0xa9bf96)], bk: [M(0x7a2e2a), M(0x2f4a6b), M(0xe8e2d4), M(0x3d5a3a), M(0xc9b48a), M(0x5a4a3a)]};
-const dGeo = {jar: new THREE.CylinderGeometry(1, 0.78, 1, 10), ball: new THREE.SphereGeometry(1, 8, 6)};
-const q2 = v => Math.round(v * 50) / 50; // 寸法をそろえて形の使い回しを増やす
-function decor(g, y0, h, k) {
-  const r = n => { k = (k * 16807) % 2147483647; return (k % 10000) / 10000 * n; }, z = 0.0;
-  const jar = (x, rad, hh, mat) => { hh = Math.min(hh, h); const m = put(g, dGeo.jar, mat, x, y0 + hh / 2, z); m.scale.set(rad, hh, rad); };
-  const ball = (x, y, rad, mat, sy = 1) => { const m = put(g, dGeo.ball, mat, x, y, z); m.scale.set(rad, rad * sy, rad); };
-  const glaze = () => [DECO.pot, DECO.glazeB, DECO.glazeG, DECO.glazeY, DECO.clay][Math.floor(r(5))];
-  const frame = (x, w, hh) => { hh = Math.min(hh, h); const f = put(g, box(q2(w), q2(hh), 0.02), DECO.frame, x, y0 + hh / 2, -0.1); f.rotation.x = -0.12; const p = put(g, box(q2(w * 0.78), q2(hh * 0.74), 0.01), DECO.pic[Math.floor(r(4))], x, y0 + hh / 2, -0.088); p.rotation.x = -0.12; };
-  const stack = (x, n) => { let yy = y0; for (let j = 0; j < n; j++) { const th = q2(0.03 + r(0.03)); put(g, box(q2(0.26 + r(0.1)), th, 0.2), DECO.bk[Math.floor(r(6))], x + r(0.04) - 0.02, yy + th / 2, z); yy += th; } return yy; };
-  const upright = (x0, n) => { let x = x0; for (let j = 0; j < n; j++) { const w = q2(0.03 + r(0.02)), hh = Math.min(h, q2(0.24 + r(0.1))); put(g, box(w, hh, 0.18), DECO.bk[Math.floor(r(6))], x, y0 + hh / 2, z); x += w + 0.004; } };
-  const plant = (x, s) => { jar(x, 0.08 * s, 0.13 * s, glaze()); [[0, 0.24, 0.1], [0.06, 0.29, 0.07], [-0.06, 0.27, 0.075]].forEach(([dx, dy, rr], i) => ball(x + dx * s, y0 + Math.min(dy * s, h - rr * s), rr * s, i ? leaf2 : leaf)); };
-  switch (Math.floor(r(5))) {
-    case 0: plant(-0.12 + r(0.24), 1); jar(-0.58, 0.05, 0.22, glaze()); jar(0.55, 0.06, 0.16, glaze()); break;
-    case 1: { const top = stack(-0.42, 2 + Math.floor(r(3))), vh = Math.max(0.04, Math.min(0.14, y0 + h - top)); const v = put(g, dGeo.jar, glaze(), -0.42, top + vh / 2, z); v.scale.set(0.04, vh, 0.04); frame(0.3, 0.3, 0.34); break; }
-    case 2: jar(-0.45, 0.09, 0.24, glaze()); jar(-0.1, 0.06, 0.32, glaze()); jar(0.22, 0.1, 0.16, glaze()); ball(0.56, y0 + 0.07, 0.07, glaze()); break;
-    case 3: put(g, box(0.5, q2(Math.min(0.24, h)), 0.3), DECO.basket, -0.38, y0 + Math.min(0.24, h) / 2, z); put(g, box(0.44, q2(Math.min(0.2, h)), 0.3), DECO.basket, 0.34, y0 + Math.min(0.2, h) / 2, z); break;
-    default: upright(-0.7, 6 + Math.floor(r(4))); put(g, box(0.02, 0.16, 0.14), dark, -0.2, y0 + 0.08, z); jar(0.25, 0.03, 0.12, DECO.frame); ball(0.25, y0 + 0.12 + 0.09, 0.09, glaze()); plant(0.6, 0.7);
   }
 }
 
@@ -648,7 +704,7 @@ function secretDoor() {
   const [a, b] = DOORS.secret, piv = new THREE.Group(); piv.position.set(a + 0.05, 0, -Z); scene.add(piv);
   const g = shelf((a + b) / 2, 0, -Z + 0.24, 0, 2, 9, 'mid'); blocks.pop(); // 通れないようにするのは secretBlk
   piv.attach(g);
-  put(g, box(0.05, 0.34, 0.3), M(0x9a3a2a), 0.42, 0.1 + 3 * 0.4625 + 0.2, 0.2); // 一冊だけ飛び出した本
+  put(g, box(0.05, 0.34, 0.3), M(0x9a3a2a), 0.42, 0.36 + 2 * 0.42 + 0.2, 0.2); // 一冊だけ飛び出した本
   door = {piv, t: 0, open: false};
   prop(g, () => {
     if (door.open) return; door.open = true;
