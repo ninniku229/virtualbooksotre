@@ -209,17 +209,22 @@ const q20 = v => Math.round(v * 20) / 20;
 // 壁の前に縦格子。dir は部屋側の向き（+1/-1）。gaps: [a, b, この高さより上だけ格子（Infinityなら置かない）]
 function louver(axis, c, a, b, y0, y1, dir, gaps = [], step = 0.13) {
   const gy0 = gaps.some(([, , t]) => isFinite(t)) ? Math.max(y0, ...gaps.filter(([, , t]) => isFinite(t)).map(([, , t]) => t)) : y0;
-  const pl = new THREE.Mesh(new THREE.PlaneGeometry(b - a, y1 - gy0), glowM);
-  if (axis === 'x') { pl.position.set(c + dir * 0.012, (gy0 + y1) / 2, (a + b) / 2); pl.rotation.y = dir * Math.PI / 2; } else { pl.position.set((a + b) / 2, (gy0 + y1) / 2, c + dir * 0.012); pl.rotation.y = dir > 0 ? 0 : Math.PI; }
-  scene.add(pl);
+  // 通り抜ける開口（Infinity）は光る面も置かない。置くと壁に見えてすり抜けられてしまう
+  const open = gaps.filter(([, , t]) => !isFinite(t)).sort((p, q) => p[0] - q[0]), segs = []; let from = a;
+  open.forEach(([p, q]) => { if (p > from) segs.push([from, p]); from = Math.max(from, q); }); if (b > from) segs.push([from, b]);
+  segs.forEach(([sa, sb]) => {
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(sb - sa, y1 - gy0), glowM);
+    if (axis === 'x') { pl.position.set(c + dir * 0.012, (gy0 + y1) / 2, (sa + sb) / 2); pl.rotation.y = dir * Math.PI / 2; } else { pl.position.set((sa + sb) / 2, (gy0 + y1) / 2, c + dir * 0.012); pl.rotation.y = dir > 0 ? 0 : Math.PI; }
+    scene.add(pl);
+  });
   for (let u = a + step / 2; u < b; u += step) {
-    const gp = gaps.find(([p, q]) => u > p - 0.12 && u < q + 0.12), lo = gp ? Math.max(y0, gp[2]) : y0;
+    const hit = gaps.filter(([p, q]) => u > p - 0.12 && u < q + 0.12), lo = hit.length ? Math.max(y0, ...hit.map(g => g[2])) : y0; // 重なる開口はいちばん高いものに合わせる
     if (lo >= y1 - 0.1) continue;
     const hh = q20(y1 - lo);
     if (axis === 'x') put(scene, box(0.1, hh, 0.035), slatM, c + dir * 0.08, lo + hh / 2, u); else put(scene, box(0.035, hh, 0.1), slatM, u, lo + hh / 2, c + dir * 0.08);
   }
   // 格子の足もとに、間接照明の光の線
-  if (axis === 'x') put(scene, box(0.03, 0.025, b - a), ledM, c + dir * 0.15, y0 + 0.02, (a + b) / 2); else put(scene, box(b - a, 0.025, 0.03), ledM, (a + b) / 2, y0 + 0.02, c + dir * 0.15);
+  segs.forEach(([sa, sb]) => { if (axis === 'x') put(scene, box(0.03, 0.025, sb - sa), ledM, c + dir * 0.15, y0 + 0.02, (sa + sb) / 2); else put(scene, box(sb - sa, 0.025, 0.03), ledM, (sa + sb) / 2, y0 + 0.02, c + dir * 0.15); });
 }
 // 天井に細い木の格子を2層に重ねる
 function battens(x0, x1, z0, z1, y, fine = 0.32, coarse = 1.6) {
