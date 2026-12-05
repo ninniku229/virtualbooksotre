@@ -10,12 +10,14 @@
   const TOKEN_URL = '/api/visitors-token';
   // Ablyの新しい料金体系（MAU）のアカウントでは、端末用の @ably/pubsub-device（v3以降）でないと接続できない
   const SDK_URL = 'https://cdn.jsdelivr.net/npm/@ably/pubsub-device@3/dist/cdn/ably.min.js';
-  const CHANNEL = 'komorebi:shop';
+  let CHANNEL = '', ROOM = 0;          // 部屋（別館）は通行証の窓口が空いている所を選ぶ
   const MAX_SHOWN = 30;            // 同時に表示する人数の上限
   const HIDDEN_CLOSE_MS = 3 * 60e3; // タブを裏にして3分で退店扱い
+  const IDLE_CLOSE_MS = 10 * 60e3;  // 10分動かなければ退店扱い（無料枠の節約。動けばまた入店）
 
-  // ページを開くたびに作る使い捨ての番号（保存しないので、次に来たときは別人扱い）
-  const ID = 'v' + Math.random().toString(36).slice(2, 12);
+  // このブラウザ用の番号（ランダム。名前などとは結びつかない）。Ablyは「月に何人来たか」で数えるので、
+  // 同じブラウザで何度来ても1人と数えられるよう、ブラウザの中にだけ保存する。
+  const ID = (() => { const mk = () => 'v' + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 8); try { let v = localStorage.getItem('komorebi-vid'); if (!/^v[a-z0-9]{6,20}$/.test(v || '')) { v = mk(); localStorage.setItem('komorebi-vid', v); } return v; } catch (e) { return mk(); } })();
   // 調子を見るとき: URLの最後に ?visitors=debug を付けて開くと、左下に接続の状態が出ます
   const DEBUG = /[?&]visitors=debug/.test(location.search);
   let dbgBox = null;
@@ -26,12 +28,18 @@
     dbgBox.textContent = (dbgBox.textContent ? dbgBox.textContent + '\n' : '') + new Date().toLocaleTimeString() + ' ' + msg;
   };
   say('準備中');
-  const getToken = () => fetch(TOKEN_URL + '?id=' + ID, {cache: 'no-store'}).then(r => { if (!r.ok) throw new Error('token ' + r.status); return r.json(); });
+  // 通行証をもらう。混雑や無料枠の上限で断られたら（429）、ひとり見学モードになる
+  const getToken = () => fetch(TOKEN_URL + '?id=' + ID + (ROOM ? '&room=' + ROOM : ''), {cache: 'no-store'}).then(r => r.json().catch(() => ({})).then(j => {
+    if (r.status === 429) { const e = new Error('busy ' + (j.reason || '')); e.busy = true; throw e; }
+    if (!r.ok || !j.tokenRequest) throw new Error('token ' + r.status);
+    return j;
+  }));
+  const soloNote = () => { const hud = document.querySelector('.hud-r'); if (!hud) return; const c = document.createElement('span'); c.className = 'hbtn'; c.style.cssText = 'display:inline-flex;align-items:center;cursor:default;transition:opacity .6s'; c.textContent = 'ひとり見学中'; c.title = 'いまはお店が混み合っているため、ほかのお客さんの表示をお休みしています'; hud.prepend(c); setTimeout(() => { c.style.opacity = '0'; setTimeout(() => c.remove(), 700); }, 8000); };
   const loadSDK = () => window.AblyPubSub ? Promise.resolve() : new Promise((ok, ng) => { const s = document.createElement('script'); s.src = SDK_URL; s.onload = ok; s.onerror = ng; document.head.appendChild(s); });
   const waitShop = () => new Promise(ok => { const t = () => window.SHOP3D ? ok(window.SHOP3D) : setTimeout(t, 200); t(); });
 
   // 鍵が設定されているか先に確かめてから、配信サービスのプログラムを読み込む
-  getToken().then(first => loadSDK().then(waitShop).then(S => start(S, first))).catch(e => say('停止中: ' + (e && e.message || e)));
+  getToken().then(first => { CHANNEL = first.channel; ROOM = first.room; say('部屋 ' + ROOM + ' に案内されました'); return loadSDK().then(waitShop).then(S => start(S, first.tokenRequest)); }).catch(e => { say('停止中: ' + (e && e.message || e)); if (e && e.busy) waitShop().then(soloNote); });
 
   function start(S, first) {
     const THREE = window.THREE;
@@ -56,8 +64,8 @@
       return {g, legs, arms, ph: (h % 60) / 10, tgt: null, at: 0};
     }
 
-    const people = new Map(); // clientId -> 姿
-    const me = ID;
+    const people = new Map(); // 接続ごとの番号 -> 姿（同じブラウザの別タブも別の人として見える）
+    let me = '';
     const ensure = id => { if (id === me) return null; let p = people.get(id); if (!p && people.size < MAX_SHOWN) { p = figure(id); people.set(id, p); } return p; };
     const drop = id => { const p = people.get(id); if (!p) return; S.scene.remove(p.g); people.delete(id); };
     const place = (id, d) => {
@@ -73,10 +81,21 @@
     const hud = document.querySelector('.hud-r'); if (hud) hud.prepend(chip);
     const count = () => { const n = people.size + 1; chip.textContent = '店内 ' + n + '人'; chip.style.display = 'inline-flex'; };
 
-    let firstToken = first;
+    let firstToken = first, soloBusy = false;
     say('通行証OK・配信プログラムを読み込みました');
     const ably = window.AblyPubSub.createClient({
-      authCallback: (_, cb) => { const t = firstToken; firstToken = null; (t ? Promise.resolve(t) : getToken()).then(r => cb(null, r), e => cb(String(e), null)); },
+      authCallback: (_, cb) => {
+        const t = firstToken; firstToken = null;
+        if (t) return void Promise.resolve().then(() => cb(null, t));
+        getToken().then(j => {
+          if (j.channel !== CHANNEL) { const e = new Error('room changed'); e.busy = true; throw e; }
+          cb(null, j.tokenRequest);
+        }).catch(e => {
+          cb(String(e && e.message || e), null);
+          // 断られたら、何度も問い合わせないように接続を閉じる（ひとり見学モード）
+          if (e && e.busy) { soloBusy = true; say('ひとり見学モード: ' + e.message); setTimeout(() => { try { ably.close(); } catch (x) {} }, 0); soloNote(); }
+        });
+      },
       clientId: ID, echoMessages: false,
     });
     const ch = ably.channels.get(CHANNEL);
@@ -86,14 +105,14 @@
     const mine = () => ({x: Math.round(S.cam.position.x * 100) / 100, y: Math.round(S.ground * 100) / 100, z: Math.round(S.cam.position.z * 100) / 100, r: Math.round(S.yaw * 100) / 100});
     const send = force => {
       if (!ready || document.hidden) return;
-      const now = performance.now(), gap = people.size > 12 ? 700 : 330;
+      const now = performance.now(), gap = people.size > 6 ? 800 : 400;
       if (!force && now - lastSend < gap) return;
       const d = mine();
       if (!force && sent && Math.abs(d.x - sent.x) < 0.05 && Math.abs(d.z - sent.z) < 0.05 && Math.abs(d.y - sent.y) < 0.05 && Math.abs(d.r - sent.r) < 0.15) return;
       sent = d; lastSend = now; ch.publish('p', d).catch(() => {});
     };
 
-    ch.subscribe('p', m => place(m.clientId, m.data));
+    ch.subscribe('p', m => place(m.connectionId, m.data));
 
     // ---- 本を指さして共有: 手に取った本が、近くのお客さんの頭の上に光るカードで見える ----
     // 送るのは店内にある本のタイトルだけ。受け取った側も、店内にある本と一致したときだけ表示する。
@@ -113,7 +132,7 @@
     };
     const dropCard = c => { S.scene.remove(c.g); const pr = KO.api.props; for (const m of [c.card, c.glow]) { const i = pr.indexOf(m); if (i >= 0) pr.splice(i, 1); } c.mat.map.dispose(); c.mat.dispose(); };
     ch.subscribe('b', m => {
-      const p = people.get(m.clientId), b = m.data && findBook(String(m.data.t || ''));
+      const p = people.get(m.connectionId), b = m.data && findBook(String(m.data.t || ''));
       if (!p || !p.placed || !b || !KO.api) return;
       const o = p.g.position, near = Math.hypot(o.x - S.cam.position.x, o.z - S.cam.position.z);
       if (near > SHARE_NEAR || Math.abs(o.y - S.ground) > 1) return;
@@ -123,7 +142,7 @@
       const card = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.42), mat); card.position.z = 0.01;
       g.add(glow, card); S.scene.add(g);
       KO.api.prop(g, () => KO.api.openPanel(b));
-      cards.push({id: m.clientId, p, g, card, glow, mat, until: performance.now() + SHARE_MS});
+      cards.push({id: m.connectionId, p, g, card, glow, mat, until: performance.now() + SHARE_MS});
       if (near < 7) toast('近くのお客さんが『' + b.t + '』を手に取りました（光る本をタップで見られます）');
     });
     S.onFrame.push(() => {
@@ -135,12 +154,13 @@
         const left = (c.until - now) / 1000; c.glow.material.opacity = Math.min(1, left) * (0.75 + Math.sin(now / 250) * 0.25); c.mat.opacity = Math.min(1, left);
       }
     });
-    ch.presence.subscribe('enter', m => { ensure(m.clientId); place(m.clientId, m.data); count(); setTimeout(() => send(true), 300 + Math.random() * 1200); });
-    ch.presence.subscribe('leave', m => { drop(m.clientId); count(); });
+    ch.presence.subscribe('enter', m => { ensure(m.connectionId); place(m.connectionId, m.data); count(); setTimeout(() => send(true), 300 + Math.random() * 1200); });
+    ch.presence.subscribe('leave', m => { drop(m.connectionId); count(); });
 
     const join = () => {
+      me = ably.connection.id || '';
       ch.presence.enter(mine()).then(() => ch.presence.get()).then(list => {
-        for (const m of list) if (m.clientId !== me) { ensure(m.clientId); place(m.clientId, m.data); }
+        for (const m of list) if (m.connectionId !== me) { ensure(m.connectionId); place(m.connectionId, m.data); }
         ready = true; count(); send(true); say('入店しました（ほかに ' + people.size + '人）');
       }).catch(e => say('入店できませんでした: ' + (e && e.message)));
     };
@@ -148,16 +168,26 @@
     ably.connection.on('suspended', st => say('つながりにくい状態です: ' + (st && st.reason && st.reason.message)));
     ably.connection.on('disconnected', st => { ready = false; say('切断: ' + (st && st.reason ? st.reason.code + ' ' + st.reason.message : '理由不明')); });
     ably.connection.on('connecting', () => say('Ablyに接続中…'));
-    ably.connection.on('closed', () => { ready = false; for (const id of [...people.keys()]) drop(id); count(); });
+    ably.connection.on('closed', () => { ready = false; for (const id of [...people.keys()]) drop(id); chip.style.display = 'none'; });
     ably.connection.on('failed', st => { say('接続できませんでした: ' + (st && st.reason && st.reason.message)); ready = false; for (const id of [...people.keys()]) drop(id); chip.remove(); });
 
     // タブを裏にしたらしばらくして退店、戻ったら再入店
     let hideT = 0;
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) hideT = setTimeout(() => ably.close(), HIDDEN_CLOSE_MS);
-      else { clearTimeout(hideT); if (ably.connection.state === 'closed') ably.connect(); else send(true); }
+      else { clearTimeout(hideT); if (ably.connection.state === 'closed') { if (!soloBusy && !idleClosed) ably.connect(); } else send(true); }
     });
     addEventListener('pagehide', () => { try { ably.close(); } catch (e) {} });
+
+    // しばらく動かない人は退店扱いにして、無料枠を節約する。動いたら自動で入り直す
+    let lastMove = performance.now(), idleClosed = false, lastPos = S.cam.position.clone(), lastYawI = S.yaw;
+    S.onFrame.push(() => {
+      const now = performance.now();
+      if (S.cam.position.distanceTo(lastPos) > 0.05 || Math.abs(S.yaw - lastYawI) > 0.05) {
+        lastPos.copy(S.cam.position); lastYawI = S.yaw; lastMove = now;
+        if (idleClosed && !soloBusy && ably.connection.state === 'closed') { idleClosed = false; say('動いたので入り直します'); ably.connect(); }
+      } else if (!idleClosed && now - lastMove > IDLE_CLOSE_MS && ably.connection.state === 'connected') { idleClosed = true; say('しばらく動かないので退店扱い'); ably.close(); }
+    });
 
     // 毎フレーム: 自分の位置を送る＋ほかの人をなめらかに動かす
     S.onFrame.push(dt => {
