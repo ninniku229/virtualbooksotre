@@ -86,10 +86,31 @@ function wallLine(axis, c, a, b, y0, y1, ops = [], mat = wallM, opt = {}) {
     segBlock(axis, c, q, b, lv);
   }
 }
-const winC = canvas(512, 576, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#bcdcec'); gr.addColorStop(.7, '#e6f0ee'); gr.addColorStop(1, '#f4efe2'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(110,150,90,.55)'; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(i * 64 + 20, h - 40 + (i % 3) * 10, 60 + (i % 4) * 14, 0, 7); g.fill(); } g.fillStyle = '#9c7a56'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10); g.fillRect(0, 0, 10, h); g.fillRect(w / 2 - 5, 0, 10, h); });
+// 窓の外の景色。見ている人の時刻に合わせて、朝・昼・夕方・夜の空に変わる
+const SKIES = {
+  night: {sky: ['#0d1630', '#1b2847', '#2b3452'], tree: 'rgba(18,28,30,.85)', stars: true, hemi: 0.82, sun: 0.0},
+  dawn: {sky: ['#62729e', '#e7aa8c', '#f7dab6'], tree: 'rgba(70,92,72,.65)', hemi: 0.9, sun: 0.25},
+  day: {sky: ['#bcdcec', '#e6f0ee', '#f4efe2'], tree: 'rgba(110,150,90,.55)', hemi: 0.95, sun: 0.45},
+  evening: {sky: ['#95b9d6', '#f2d3a6', '#f6c68e'], tree: 'rgba(96,120,78,.6)', hemi: 0.93, sun: 0.38},
+  dusk: {sky: ['#36457a', '#d97c5c', '#f2a86c'], tree: 'rgba(48,50,46,.75)', hemi: 0.87, sun: 0.15},
+};
+function skyNow(d = new Date()) { const h = d.getHours() + d.getMinutes() / 60; return h < 4.5 || h >= 19.5 ? 'night' : h < 6.5 ? 'dawn' : h < 16 ? 'day' : h < 17.5 ? 'evening' : 'dusk'; }
+function drawWindow(g, w, h, k) {
+  const S = SKIES[k], gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, S.sky[0]); gr.addColorStop(.7, S.sky[1]); gr.addColorStop(1, S.sky[2]); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  if (S.stars) { let sd = 9; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647; g.fillStyle = 'rgba(255,246,220,.85)'; for (let i = 0; i < 40; i++) { g.beginPath(); g.arc(r() * w, r() * h * 0.6, 0.8 + r() * 1.4, 0, 7); g.fill(); } }
+  g.fillStyle = S.tree; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(i * 64 + 20, h - 40 + (i % 3) * 10, 60 + (i % 4) * 14, 0, 7); g.fill(); }
+  g.fillStyle = '#9c7a56'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10); g.fillRect(0, 0, 10, h); g.fillRect(w / 2 - 5, 0, 10, h);
+}
+let skyKey = skyNow();
+const winC = canvas(512, 576, (g, w, h) => drawWindow(g, w, h, skyKey)), winTex = [], LIGHT = {};
+function applySky() { // 時間帯が変わったら窓と光を描きかえる（数分ごとに確認）
+  const k = skyNow(); if (k === skyKey && LIGHT.done) return; skyKey = k; LIGHT.done = true;
+  drawWindow(winC.getContext('2d'), winC.width, winC.height, k); winTex.forEach(t => { t.needsUpdate = true; });
+  if (LIGHT.hemi) { LIGHT.hemi.intensity = SKIES[k].hemi; LIGHT.sun.intensity = SKIES[k].sun; }
+}
 // 窓の壁（ry はこちら向きの回転）。歩いて抜けられないよう、両方の階に当たり判定も置く
 function winWall(axis, c, a, b, y0, y1, ry, rx, rY, lvs = [0, 1]) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a, y1 - y0), new THREE.MeshBasicMaterial({map: tex(winC, rx, rY)}));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a, y1 - y0), new THREE.MeshBasicMaterial({map: (winTex[winTex.length] = tex(winC, rx, rY))}));
   if (axis === 'x') m.position.set(c, (y0 + y1) / 2, (a + b) / 2); else m.position.set((a + b) / 2, (y0 + y1) / 2, c);
   m.rotation.y = ry; scene.add(m); occluders.push(m); lvs.forEach(lv => segBlock(axis, c, a, b, lv));
 }
@@ -160,8 +181,9 @@ function building() {
   for (let z = -12; z <= 2; z += 4) downlight(-24, FH - 0.55, z);
   for (const x of [-6.7, 0, 6.7]) for (const z of [-18, -26]) downlight(x, NW - 0.3, z);
   // 照明
-  scene.add(new THREE.HemisphereLight(0xfff8ee, 0xc8ab88, 0.95));
-  const sun = new THREE.DirectionalLight(0xfff0d8, 0.45); sun.position.set(10, 12, 6); scene.add(sun);
+  LIGHT.hemi = new THREE.HemisphereLight(0xfff8ee, 0xc8ab88, 0.95); scene.add(LIGHT.hemi);
+  const sun = LIGHT.sun = new THREE.DirectionalLight(0xfff0d8, 0.45); sun.position.set(10, 12, 6); scene.add(sun);
+  applySky(); setInterval(applySky, 3 * 60 * 1000);
   [[0, 6.6, 0], [-6, 3, -6], [-6, 7.5, 9], [-18, 7, 0], [0, 3.6, -22]].forEach(p => { const L = new THREE.PointLight(0xffe2b8, 0.5, 18, 1.5); L.position.set(...p); scene.add(L); });
   const lamp = new THREE.PointLight(0xffc880, 0.7, 9, 1.5); lamp.position.set(-17, 2.6, -17.5); scene.add(lamp);
   // 吹き抜けのペンダント
@@ -206,7 +228,7 @@ function battens(x0, x1, z0, z1, y, fine = 0.32, coarse = 1.6) {
   for (let z = z0 + coarse / 2; z < z1; z += coarse) put(scene, box(W, 0.14, 0.09), slatM2, (x0 + x1) / 2, y - 0.17, z);
 }
 // 吹き抜けのふちを包む短い縦格子
-function fascia(axis, c, a, b, dir) { for (let u = a + 0.06; u < b; u += 0.12) { if (axis === 'x') put(scene, box(0.08, 0.95, 0.03), slatM, c + dir * 0.06, FH - 0.37, u); else put(scene, box(0.03, 0.95, 0.08), slatM, u, FH - 0.37, c + dir * 0.06); } }
+function fascia(axis, c, a, b, dir, skip = []) { for (let u = a + 0.06; u < b; u += 0.12) { if (skip.some(([p, q]) => u > p && u < q)) continue; if (axis === 'x') put(scene, box(0.08, 0.95, 0.03), slatM, c + dir * 0.06, FH - 0.37, u); else put(scene, box(0.03, 0.95, 0.08), slatM, u, FH - 0.37, c + dir * 0.06); } }
 function architecture() {
   const door = (list, t = 3.0) => list.map(([a, b]) => [a, b, t]);
   // メインホール: 西と北の壁の上部（1Fは2階の床まで、2Fは天井まで）
@@ -215,7 +237,7 @@ function architecture() {
   louver('z', -Z, -X, X, 2.45, FH - 0.28, 1, door(DOORS.hallN));
   louver('z', -Z, -X, X, FH + 2.45, CEIL, 1);
   battens(-X, X, -Z, Z, CEIL);
-  fascia('x', -4, -6, 6, 1); fascia('x', 4, -6, 6, -1); fascia('z', -6, -4, 4, 1); fascia('z', 6, -4, 4, -1);
+  fascia('x', -4, -6, 6, 1); fascia('x', 4, -6, 6, -1); fascia('z', -6, -4, 4, 1, [[0.3, 3.3]]); // ランキングのモニターがつり下がる所は空ける fascia('z', 6, -4, 4, -1);
   // 西の書庫: 東と北の壁の上部、天井
   louver('x', -X - 0.06, -Z, Z, 2.45, CEIL, -1, [...door(DOORS.hallW), [-1.25, 1.25, Infinity]]);
   louver('z', -Z - 0.06, -26, -X, 2.45, CEIL, 1);
