@@ -8,7 +8,8 @@
   const CFG = (window.SHOP_CONFIG || {}).visitors || {};
   if (CFG.enabled === false || location.protocol === 'file:') return;
   const TOKEN_URL = '/api/visitors-token';
-  const SDK_URL = 'https://cdn.ably.com/lib/ably.min-2.js';
+  // Ablyの新しい料金体系（MAU）のアカウントでは、端末用の @ably/pubsub-device（v3以降）でないと接続できない
+  const SDK_URL = 'https://cdn.jsdelivr.net/npm/@ably/pubsub-device@3/dist/cdn/ably.min.js';
   const CHANNEL = 'komorebi:shop';
   const MAX_SHOWN = 30;            // 同時に表示する人数の上限
   const HIDDEN_CLOSE_MS = 3 * 60e3; // タブを裏にして3分で退店扱い
@@ -26,7 +27,7 @@
   };
   say('準備中');
   const getToken = () => fetch(TOKEN_URL + '?id=' + ID, {cache: 'no-store'}).then(r => { if (!r.ok) throw new Error('token ' + r.status); return r.json(); });
-  const loadSDK = () => window.Ably ? Promise.resolve() : new Promise((ok, ng) => { const s = document.createElement('script'); s.src = SDK_URL; s.onload = ok; s.onerror = ng; document.head.appendChild(s); });
+  const loadSDK = () => window.AblyPubSub ? Promise.resolve() : new Promise((ok, ng) => { const s = document.createElement('script'); s.src = SDK_URL; s.onload = ok; s.onerror = ng; document.head.appendChild(s); });
   const waitShop = () => new Promise(ok => { const t = () => window.SHOP3D ? ok(window.SHOP3D) : setTimeout(t, 200); t(); });
 
   // 鍵が設定されているか先に確かめてから、配信サービスのプログラムを読み込む
@@ -74,7 +75,7 @@
 
     let firstToken = first;
     say('通行証OK・配信プログラムを読み込みました');
-    const ably = new window.Ably.Realtime({
+    const ably = window.AblyPubSub.createClient({
       authCallback: (_, cb) => { const t = firstToken; firstToken = null; (t ? Promise.resolve(t) : getToken()).then(r => cb(null, r), e => cb(String(e), null)); },
       clientId: ID, echoMessages: false,
     });
