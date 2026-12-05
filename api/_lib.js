@@ -48,7 +48,10 @@ export async function ablyUsage(key, cached) {
   const url = unit => ctl
     ? (process.env.ABLY_CONTROL_BASE || 'https://control.ably.net/v1') + '/apps/' + encodeURIComponent(appId) + '/stats?unit=' + unit + '&limit=1&direction=backwards'
     : (process.env.ABLY_REST_BASE || 'https://main.realtime.ably.net') + '/stats?unit=' + unit + '&limit=1&direction=backwards';
-  const headers = { Authorization: ctl ? 'Bearer ' + ctl : 'Basic ' + Buffer.from(key).toString('base64'), Accept: 'application/json' };
+  // MAU料金のアカウントは「名前つきの接続」しか受け付けない（40161）ので、サーバー用の名前を付ける。
+  const headers = ctl
+    ? { Authorization: 'Bearer ' + ctl, Accept: 'application/json' }
+    : { Authorization: 'Basic ' + Buffer.from(key).toString('base64'), 'X-Ably-ClientId': Buffer.from('komorebi-server').toString('base64'), Accept: 'application/json' };
   const get = unit => fetch(url(unit), { headers }).then(async r => {
     if (r.ok) return r.json();
     let code = '';
