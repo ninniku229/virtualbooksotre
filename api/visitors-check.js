@@ -11,6 +11,10 @@ export default async function handler(req, res) {
     trimmedSpaces: raw !== key,
     hasQuotes: /["'“”]/.test(key),
     looksLikeAblyKey: /^[\w-]+\.[\w-]+:[^\s]+$/.test(key),
+    // App ID はAblyの画面にも出る公開の番号なので、そのまま返して照合できるようにする
+    appId: key.split('.')[0].slice(0, 12),
+    keyIdHasUpper: /[A-Z]/.test((key.split('.')[1] || '').split(':')[0]),
+    secretHasUpper: /[A-Z]/.test(key.split(':')[1] || ''),
   };
   const i = key.indexOf(':');
   if (i < 1) return res.status(200).json({ ok: false, step: 'key', shape });
