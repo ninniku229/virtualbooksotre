@@ -740,11 +740,11 @@ if (matchMedia('(pointer:coarse)').matches) document.getElementById('hint').text
 const panel = document.getElementById('panel'), $ = id => document.getElementById(id);
 let cur = null;
 function openPanel(b) {
+  EXT.panelHooks.forEach(f => f(b));
   cur = b; closeModal();
   $('pcover').src = coverCanvas(b, b.col).toDataURL(); $('pcover').alt = b.t + 'の表紙（イメージ）';
   $('ptitle').textContent = b.t; $('pauthor').textContent = b.a; $('pgenre').textContent = b.genre; $('pdesc').textContent = b.d;
   $('pbuy').href = amazonUrl(b); syncWLBtn(); panel.classList.add('open'); $('hint').style.opacity = 0;
-  EXT.panelHooks.forEach(f => f(b));
 }
 function syncWLBtn() { $('pwl').textContent = cur && WL.some(x => x.t === cur.t) ? 'リストに入っています（外す）' : 'あとで買うリストに入れる'; }
 $('pwl').addEventListener('click', () => { if (!cur) return; const i = WL.findIndex(x => x.t === cur.t); if (i >= 0) WL.splice(i, 1); else WL.push(byTitle(cur.t) || cur); saveWL(); syncWLBtn(); });

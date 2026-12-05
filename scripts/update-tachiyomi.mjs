@@ -32,7 +32,7 @@ export function parseCSV(text) {
   return rows.filter(r => r.length > 1).map(r => Object.fromEntries(head.map((h, i) => [h, r[i] || ''])));
 }
 
-const norm = s => String(s).replace(/[\s　]/g, '').replace(/鷗/g, '鴎').replace(/ゝ/g, 'す');
+const norm = s => String(s).normalize('NFKC').replace(/[\s　『』「」]/g, '').replace(/鷗/g, '鴎').replace(/龍/g, '竜').replace(/ゝ/g, 'す');
 const KANA_RANK = ['新字新仮名', '新字旧仮名', '旧字新仮名', '旧字旧仮名'];
 
 export function findWork(rows, item) {
@@ -41,7 +41,7 @@ export function findWork(rows, item) {
   const rank = r => KANA_RANK.indexOf(r['文字遣い種別']) + 1 || 9;
   const pickBest = list => list.sort((x, y) => rank(x) - rank(y) || +x['作品ID'] - +y['作品ID'])[0];
   if (item.card) { const c = mine.find(r => r['図書カードURL'] === item.card); if (c) return c; }
-  return pickBest(mine.filter(r => norm(r['作品名']) === t)) || pickBest(mine.filter(r => norm(r['作品名']).startsWith(t)));
+  return pickBest(mine.filter(r => norm(r['作品名']) === t)) || pickBest(mine.filter(r => norm(r['作品名']).startsWith(t))) || pickBest(mine.filter(r => norm(r['作品名']).includes(t)));
 }
 
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
@@ -71,14 +71,28 @@ export function extract(html) {
     if (!raw.trim()) { if (paras.length && paras[paras.length - 1] !== '') paras.push(''); continue; }
     const plain = raw.replace(/\u0001([^\u0002]*)\u0002[^\u0003]*\u0003/g, '$1');
     if (count > 0 && count + plain.length > MAX_CHARS) { more = true; break; }
+    let use = raw;
+    if (count + plain.length > MAX_CHARS * 1.3) { use = cutAt(raw, MAX_CHARS - count); more = true; }
     count += plain.length;
-    paras.push(escHTML(raw).replace(/\u0001([^\u0002]*)\u0002([^\u0003]*)\u0003/g, (m, rb, rt) => rt ? `<ruby>${rb}<rp>（</rp><rt>${rt}</rt><rp>）</rp></ruby>` : rb));
+    paras.push(escHTML(use).replace(/\u0001([^\u0002]*)\u0002([^\u0003]*)\u0003/g, (m, rb, rt) => rt ? `<ruby>${rb}<rp>（</rp><rt>${rt}</rt><rp>）</rp></ruby>` : rb));
+    if (use !== raw) break;
   }
   while (paras[0] === '') paras.shift();
   while (paras[paras.length - 1] === '') paras.pop();
   const bib = html.slice(end).replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
   const credit = decodeEnt(bib).split('\n').map(s => s.trim()).filter(s => /^(底本：|入力：|校正：)/.test(s)).join('　');
   return { paras, more, chars: count, credit };
+}
+
+// とても長い段落は、目安の文字数をこえた最初の「。」で切る（ふりがなの記号はこわさない）
+function cutAt(raw, n) {
+  let c = 0, inRt = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === '\u0002') inRt = true; else if (ch === '\u0003') inRt = false;
+    else if (ch !== '\u0001' && !inRt) { c++; if (c >= n && ch === '。') return raw.slice(0, i + 1); }
+  }
+  return raw;
 }
 
 async function get(url) {
