@@ -7,8 +7,14 @@ for (const [g, list] of Object.entries(window.SHOP_BOOKS || {})) GENRES[g] = lis
 const GN = Object.keys(GENRES);
 const PAL = ['#f2ece0','#1f2f4a','#c9b48a','#7a2e2a','#e8e2d4','#3d5a3a','#d8cdb8','#2f4a6b','#b8603a','#f4f0e6','#5a4a3a','#8aa0a8','#e9dcc0','#2a2a2a'];
 const kindleSearch = q => 'https://www.amazon.co.jp/s?k=' + encodeURIComponent(q) + '&i=digital-text' + (ASSOC_TAG ? '&tag=' + encodeURIComponent(ASSOC_TAG) : '');
-const amazonUrl = b => b.asin ? 'https://www.amazon.co.jp/dp/' + encodeURIComponent(b.asin) + (ASSOC_TAG ? '?tag=' + encodeURIComponent(ASSOC_TAG) : '') : kindleSearch(b.t + ' ' + b.a);
+// CD（3FのCDコーナー）は、Amazonの「ミュージック」の検索結果へ
+const musicSearch = q => 'https://www.amazon.co.jp/s?k=' + encodeURIComponent(q) + '&i=popular' + (ASSOC_TAG ? '&tag=' + encodeURIComponent(ASSOC_TAG) : '');
+const amazonUrl = b => b.asin ? 'https://www.amazon.co.jp/dp/' + encodeURIComponent(b.asin) + (ASSOC_TAG ? '?tag=' + encodeURIComponent(ASSOC_TAG) : '') : b.kind === 'cd' ? musicSearch(b.t + ' ' + b.a) : kindleSearch(b.t + ' ' + b.a);
 const FH = 4.5, CEIL = 9, X = 10, Z = 14;
+// 3F（CDコーナー）: メインホールの天井の上。床の高さ F3、天井まで H3
+const F3 = FH * 2, H3 = 4.2;
+// 高さから何階か（0=1F, 1=2F, 2=3F）。当たり判定の階分けに使う
+const lvOf = y => y > F3 - 2.2 ? 2 : y > 2.2 ? 1 : 0;
 
 const cv = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({canvas: cv, antialias: true});
@@ -51,14 +57,17 @@ const FLOORS = [
   ...SLABS.map(r => [...r, FH]),
   [-26, -22, -Z, 3, FH],     // 書庫の2階回廊
   [-22, -X, -1, 1, FH],      // 回廊とホール2階をつなぐ橋
+  // 3F（CDコーナー）。2F→3Fの階段の上は吹き抜けにする
+  [-X, 8, -Z, Z, F3], [8, X, -Z, -3, F3], [8, X, 6, Z, F3],
 ];
-// 階段 [x0, x1, z0, z1, 下端のz, 上端のz]
-const RAMPS = [[5.6, 8, -3, 6, 6, -3], [-26, -23.6, 3, 12, 12, 3]];
+// 階段 [x0, x1, z0, z1, 下端のz, 上端のz, 下端の高さ]
+const RAMPS = [[5.6, 8, -3, 6, 6, -3, 0], [-26, -23.6, 3, 12, 12, 3, 0], [8, X, -3, 6, -3, 6, FH]];
 const inRect = (x, z, r) => x >= r[0] && x <= r[1] && z >= r[2] && z <= r[3];
 const onFloor = (x, z, y) => FLOORS.some(f => f[4] === y && inRect(x, z, f));
-const inStair = (x, z) => RAMPS.some(r => inRect(x, z, r));
+const inStair = (x, z, y = 0) => RAMPS.some(r => r[6] === y && inRect(x, z, r));
 function groundAt(x, z, y) {
-  for (const r of RAMPS) if (inRect(x, z, r)) return Math.max(0, Math.min(FH, FH * (r[4] - z) / (r[4] - r[5])));
+  // 階段は、いま立っている高さの近くのものだけ効く（2Fの床下や3Fの床下の階段に引っかからない）
+  for (const r of RAMPS) if (inRect(x, z, r) && y >= r[6] - 0.7 && y <= r[6] + FH + 0.7) return r[6] + Math.max(0, Math.min(FH, FH * (r[4] - z) / (r[4] - r[5])));
   let best = null;
   for (const f of FLOORS) if (inRect(x, z, f) && f[4] <= y + 2.2 && (best === null || f[4] > best)) best = f[4];
   return best;
@@ -79,7 +88,7 @@ function wallLine(axis, c, a, b, y0, y1, ops = [], mat = wallM, opt = {}) {
   for (const [oa, ob, lo, hi] of sorted) { piece(p, oa, y0, y1); piece(oa, ob, y0, Math.max(y0, lo)); piece(oa, ob, Math.min(y1, hi), y1); if (opt.trim && lo <= y0 + 0.01) doorTrim(axis, c, oa, ob, hi - y0, y0); p = ob; }
   piece(p, b, y0, y1);
   if (opt.noBlock) return;
-  for (const [L, lv] of [[0, 0], [FH, 1]]) {
+  for (const [L, lv] of [[0, 0], [FH, 1], [F3, 2]]) {
     if (y0 > L + 0.1 || y1 < L + 1.9) continue;
     let q = a;
     for (const [oa, ob, lo, hi] of sorted) if (lo <= L + 0.1 && hi >= L + 1.9) { segBlock(axis, c, q, oa, lv); q = ob; }
@@ -117,11 +126,11 @@ function winWall(axis, c, a, b, y0, y1, ry, rx, rY, lvs = [0, 1]) {
 const slats = canvas(256, 256, (g, w, h) => { g.fillStyle = '#e9dcc6'; g.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) { g.fillStyle = `hsl(32,40%,${70 + (i % 3) * 3}%)`; g.fillRect(i * 32 + 4, 0, 22, h); } });
 function ceilPlane(x0, x1, z0, z1, y, mat) { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat || new THREE.MeshLambertMaterial({map: tex(slats, (x1 - x0) / 2, 1)})); m.rotation.x = Math.PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); scene.add(m); return m; }
 function rail(x0, x1, z0, z1, y = FH) { const w = Math.max(0.04, x1 - x0), d = Math.max(0.04, z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; put(scene, new THREE.BoxGeometry(w, 1.0, d), glass, cx, y + 0.5, cz); put(scene, new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04), oakD, cx, y + 1.02, cz); }
-function stairs(x, w, zb, zt) { // zb(下端)から zt(上端)へ上る階段
+function stairs(x, w, zb, zt, y0 = 0) { // zb(下端)から zt(上端)へ上る階段。y0 は下端の高さ
   const n = 18, run = (zb - zt) / n, s = Math.sign(zb - zt);
-  for (let i = 0; i < n; i++) put(scene, box(w, 0.06, Math.abs(run)), oak, x, (i + 1) * FH / n - 0.03, zb - (i + 0.5) * run);
+  for (let i = 0; i < n; i++) put(scene, box(w, 0.06, Math.abs(run)), oak, x, y0 + (i + 1) * FH / n - 0.03, zb - (i + 0.5) * run);
   const L = Math.hypot(zb - zt, FH), ang = Math.atan2(FH, Math.abs(zb - zt)) * s;
-  [x - w / 2 + 0.02, x + w / 2 - 0.02].forEach(xx => { const st = put(scene, new THREE.BoxGeometry(0.06, 0.32, L), oakD, xx, FH / 2 - 0.1, (zb + zt) / 2); st.rotation.x = ang; const g = put(scene, new THREE.BoxGeometry(0.02, 0.9, L), glass, xx, FH / 2 + 0.5, (zb + zt) / 2); g.rotation.x = ang; const r = put(scene, new THREE.BoxGeometry(0.06, 0.06, L), oakD, xx, FH / 2 + 0.97, (zb + zt) / 2); r.rotation.x = ang; });
+  [x - w / 2 + 0.02, x + w / 2 - 0.02].forEach(xx => { const st = put(scene, new THREE.BoxGeometry(0.06, 0.32, L), oakD, xx, y0 + FH / 2 - 0.1, (zb + zt) / 2); st.rotation.x = ang; const g = put(scene, new THREE.BoxGeometry(0.02, 0.9, L), glass, xx, y0 + FH / 2 + 0.5, (zb + zt) / 2); g.rotation.x = ang; const r = put(scene, new THREE.BoxGeometry(0.06, 0.06, L), oakD, xx, y0 + FH / 2 + 0.97, (zb + zt) / 2); r.rotation.x = ang; });
 }
 const globe = new THREE.MeshBasicMaterial({color: 0xfff3dc}), globeG = new THREE.SphereGeometry(0.26, 18, 12);
 function pendant(x, y, z, top, s = 1) { const m = put(scene, globeG, globe, x, y, z); m.scale.setScalar(s); put(scene, new THREE.CylinderGeometry(0.008, 0.008, top - y), dark, x, (top + y) / 2, z); }
@@ -144,11 +153,14 @@ const DOORS = {
   nE: [-8, -6.3],                                         // z=-22 の壁（x）
 };
 let secretBlk = null;
+// メインホールの天井（2F→3Fの階段の上だけ抜く）
+const HALL_CEIL = [[-X, 8, -Z, Z], [8, X, -Z, -3], [8, X, 6, Z]];
 const NW = 4.4; // 北の小部屋の天井の高さ
 
 function building() {
   floorPlane(-X, X, -Z, Z, 0); floorPlane(-26, -X, -Z, Z, 0, 0xf4ece0); floorPlane(-22, -12, -21, -Z, 0, 0xc9a07a);
   FLOORS.filter(f => f[4] === FH).forEach(r => { floorPlane(r[0], r[1], r[2], r[3], FH); const w = r[1] - r[0], d = r[3] - r[2]; const s = put(scene, new THREE.BoxGeometry(w, 0.28, d), slabM, (r[0] + r[1]) / 2, FH - 0.15, (r[2] + r[3]) / 2); occluders.push(s); });
+  FLOORS.filter(f => f[4] === F3).forEach(r => { const m = floorPlane(r[0], r[1], r[2], r[3], F3, 0xfff6ea); occluders.push(m); });
   const op = (list, lo = 0, hi = DOOR) => list.map(([a, b]) => [a, b, lo, hi]);
   // メインホール: 東と南は大きな窓、西と北は奥の区画への出入口つきの壁
   winWall('x', X, -Z, Z, 0, CEIL, -Math.PI / 2, 7, 2);
@@ -157,7 +169,15 @@ function building() {
   wallLine('x', -X - 0.03, -Z, Z, FH, CEIL, [[...DOORS.bridge, FH, FH + 2.6]]);
   wallLine('z', -Z - 0.03, -X, X, 0, FH, op(DOORS.hallN), wallM, {trim: true});
   wallLine('z', -Z - 0.03, -X, X, FH, CEIL);
-  ceilPlane(-X, X, -Z, Z, CEIL);
+  HALL_CEIL.forEach(r => ceilPlane(...r, CEIL)); // 2F→3Fの階段の上は空けておく
+  // 3F（CDコーナー）: 東と南は窓、西と北は壁
+  winWall('x', X, -Z, Z, F3, F3 + H3, -Math.PI / 2, 7, 1, [2]);
+  winWall('z', Z, -X, X, F3, F3 + H3, Math.PI, 5, 1, [2]);
+  winTex.slice(-2).forEach(t => { t.repeat.y = 0.62; t.offset.y = 0.38; }); // 3Fの窓は空が多めに見える
+  wallLine('x', -X - 0.03, -Z, Z, F3, F3 + H3); wallLine('z', -Z - 0.03, -X, X, F3, F3 + H3);
+  ceilPlane(-X, X, -Z, Z, F3 + H3);
+  // 階段の穴のふち（床の厚み）
+  put(scene, box(0.12, 0.3, 9), oakD, 8 - 0.06, F3 - 0.15, 1.5); put(scene, box(2, 0.3, 0.12), oakD, 9, F3 - 0.15, -3 - 0.06);
   // 西の書庫: 西の上半分と南は窓、北の壁に本棚の扉
   wallLine('x', -26, -Z, Z, 0, FH); winWall('x', -26, -Z, Z, FH, CEIL, Math.PI / 2, 7, 1, [1]);
   winWall('z', Z, -26, -X, 0, CEIL, Math.PI, 4, 2);
@@ -178,13 +198,14 @@ function building() {
   ceilPlane(-22, -12, -21, -Z, 3.2, M(0x7a5a40));
   // ダウンライト（ホール1F天井・回廊の下・小部屋）
   for (let x = -8; x <= 8; x += 4) for (let z = -12; z <= 12; z += 4) if (onFloor(x, z, FH) && !inStair(x, z)) downlight(x, FH - 0.55, z);
+  for (let x = -7.5; x <= 7.5; x += 5) for (let z = -11; z <= 11; z += 5.5) downlight(x, F3 + H3 - 0.3, z); // 3F
   for (let z = -12; z <= 2; z += 4) downlight(-24, FH - 0.55, z);
   for (const x of [-6.7, 0, 6.7]) for (const z of [-18, -26]) downlight(x, NW - 0.3, z);
   // 照明
   LIGHT.hemi = new THREE.HemisphereLight(0xfff8ee, 0xc8ab88, 0.95); scene.add(LIGHT.hemi);
   const sun = LIGHT.sun = new THREE.DirectionalLight(0xfff0d8, 0.45); sun.position.set(10, 12, 6); scene.add(sun);
   applySky(); setInterval(applySky, 3 * 60 * 1000);
-  [[0, 6.6, 0], [-6, 3, -6], [-6, 7.5, 9], [-18, 7, 0], [0, 3.6, -22]].forEach(p => { const L = new THREE.PointLight(0xffe2b8, 0.5, 18, 1.5); L.position.set(...p); scene.add(L); });
+  [[0, 6.6, 0], [-6, 3, -6], [-6, 7.5, 9], [-18, 7, 0], [0, 3.6, -22], [-4, F3 + 3, -6], [3, F3 + 3, 6]].forEach(p => { const L = new THREE.PointLight(0xffe2b8, 0.5, 18, 1.5); L.position.set(...p); scene.add(L); });
   const lamp = new THREE.PointLight(0xffc880, 0.7, 9, 1.5); lamp.position.set(-17, 2.6, -17.5); scene.add(lamp);
   // 吹き抜けのペンダント
   [[-2, 6.8, -3], [2, 7.3, -2], [-1.5, 7.6, 2.5], [2.2, 6.9, 3.4], [0, 6.4, 0]].forEach(([x, y, z]) => pendant(x, y, z, CEIL));
@@ -195,8 +216,10 @@ function building() {
   rail(5.6, 5.6, -3, 6); rail(8, 8, -3, 6); rail(5.6, 8, 6, 6);
   rail(-22, -22, -Z, -1); rail(-22, -22, 1, 3); rail(-23.6, -22, 3, 3);
   rail(-22, -X, -1, -1); rail(-22, -X, 1, 1);
-  // 階段（ホールの右側と、書庫の西の奥）
+  rail(8, 8, -3, 6, F3); rail(8, X, -3, -3, F3); // 3Fの階段の穴
+  // 階段（ホールの右側と、書庫の西の奥）。2F→3Fは窓ぎわを折り返して上る
   stairs(6.8, 2.4, 6, -3);
+  stairs(9, 2.0, -3, 6, FH);
   stairs(-24.8, 2.4, 12, 3); // 登り口の前に2mの余裕をとる
   architecture();
 }
@@ -241,7 +264,10 @@ function architecture() {
   louver('x', -X, -Z, Z, FH + 2.45, CEIL, 1, [[...DOORS.bridge, FH + 3.0]]);
   louver('z', -Z, -X, X, 2.45, FH - 0.28, 1, door(DOORS.hallN));
   louver('z', -Z, -X, X, FH + 2.45, CEIL, 1);
-  battens(-X, X, -Z, Z, CEIL);
+  HALL_CEIL.forEach(r => battens(...r, CEIL));
+  // 3F: 西と北の壁の上部の格子と、天井の格子
+  louver('x', -X, -Z, Z, F3 + 2.3, F3 + H3, 1); louver('z', -Z, -X, X, F3 + 2.3, F3 + H3, 1);
+  battens(-X, X, -Z, Z, F3 + H3, 0.32, 1.6);
   fascia('x', -4, -6, 6, 1); fascia('x', 4, -6, 6, -1); fascia('z', -6, -4, 4, 1, [[0.3, 3.3]]); // ランキングのモニターがつり下がる所は空ける fascia('z', 6, -4, 4, -1);
   // 西の書庫: 東と北の壁の上部、天井
   louver('x', -X - 0.06, -Z, Z, 2.45, CEIL, -1, [...door(DOORS.hallW), [-1.25, 1.25, Infinity]]);
@@ -313,7 +339,7 @@ function shelf(x, y, z, rot, gi, sd, tall) {
   }
   g.position.set(x, y, z); g.rotation.y = rot; scene.add(g);
   const side = Math.abs(Math.sin(rot)) > 0.5, hx = side ? D / 2 : W / 2, hz = side ? W / 2 : D / 2;
-  block(x - hx, x + hx, z - hz, z + hz, y > 2 ? 1 : 0);
+  block(x - hx, x + hx, z - hz, z + hz, lvOf(y));
   if (tall === true && y === 0 && !spots[GN[gi]]) spots[GN[gi]] = {x, y, z, rot};
   return g;
 }
@@ -327,9 +353,9 @@ function shelfRun(axis, c, a, b, y, rot, gi, tall, skip = [], sd = 0) {
 }
 
 // ---- 家具 ----
-function sofa(x, y, z, rot, mat, w = 2.0) { const g = new THREE.Group(); put(g, box(w, 0.42, 0.9), mat, 0, 0.21, 0); put(g, box(w, 0.5, 0.2), mat, 0, 0.62, -0.35); [-1, 1].forEach(s => put(g, box(0.18, 0.62, 0.9), mat, s * (w / 2 - 0.09), 0.31, 0)); g.position.set(x, y, z); g.rotation.y = rot; scene.add(g); const side = Math.abs(Math.sin(rot)) > 0.5, hx = side ? 0.45 : w / 2, hz = side ? w / 2 : 0.45; block(x - hx, x + hx, z - hz, z + hz, y > 2 ? 1 : 0); }
-function table(x, y, z, w, d, h = 0.45) { put(scene, box(w, 0.05, d), oak, x, y + h, z); put(scene, box(w * 0.7, h, d * 0.6), oakD, x, y + h / 2, z); block(x - w / 2, x + w / 2, z - d / 2, z + d / 2, y > 2 ? 1 : 0); }
-function plant(x, y, z, s = 1) { put(scene, new THREE.CylinderGeometry(0.25 * s, 0.2 * s, 0.5 * s, 16), pot, x, y + 0.25 * s, z); [[0, 1.0, 0, .45], [.2, 1.35, .1, .35], [-.18, 1.3, -.12, .32]].forEach(([dx, dy, dz, r], i) => put(scene, new THREE.SphereGeometry(r * s, 12, 10), i ? leaf2 : leaf, x + dx * s, y + dy * s, z + dz * s)); block(x - .3 * s, x + .3 * s, z - .3 * s, z + .3 * s, y > 2 ? 1 : 0); }
+function sofa(x, y, z, rot, mat, w = 2.0) { const g = new THREE.Group(); put(g, box(w, 0.42, 0.9), mat, 0, 0.21, 0); put(g, box(w, 0.5, 0.2), mat, 0, 0.62, -0.35); [-1, 1].forEach(s => put(g, box(0.18, 0.62, 0.9), mat, s * (w / 2 - 0.09), 0.31, 0)); g.position.set(x, y, z); g.rotation.y = rot; scene.add(g); const side = Math.abs(Math.sin(rot)) > 0.5, hx = side ? 0.45 : w / 2, hz = side ? w / 2 : 0.45; block(x - hx, x + hx, z - hz, z + hz, lvOf(y)); }
+function table(x, y, z, w, d, h = 0.45) { put(scene, box(w, 0.05, d), oak, x, y + h, z); put(scene, box(w * 0.7, h, d * 0.6), oakD, x, y + h / 2, z); block(x - w / 2, x + w / 2, z - d / 2, z + d / 2, lvOf(y)); }
+function plant(x, y, z, s = 1) { put(scene, new THREE.CylinderGeometry(0.25 * s, 0.2 * s, 0.5 * s, 16), pot, x, y + 0.25 * s, z); [[0, 1.0, 0, .45], [.2, 1.35, .1, .35], [-.18, 1.3, -.12, .32]].forEach(([dx, dy, dz, r], i) => put(scene, new THREE.SphereGeometry(r * s, 12, 10), i ? leaf2 : leaf, x + dx * s, y + dy * s, z + dz * s)); block(x - .3 * s, x + .3 * s, z - .3 * s, z + .3 * s, lvOf(y)); }
 const feats = [];
 function coverCanvas(b, col) { const light = parseInt(col.slice(1, 3), 16) > 0xb0; return canvas(300, 420, g => { g.fillStyle = col; g.fillRect(0, 0, 300, 420); g.strokeStyle = light ? '#9a3a2a' : '#d8b46a'; g.lineWidth = 3; g.strokeRect(16, 16, 268, 388); g.fillStyle = light ? '#2b2118' : '#f6eedc'; vText(g, b.t, 190, 50, 46, 300); g.fillStyle = light ? '#9a3a2a' : '#d8b46a'; vText(g, b.a, 90, 200, 24, 180); }); }
 function displayTable(x, y, z, w, d, picks) {
@@ -347,7 +373,7 @@ function rug(x, z, w, d, col, round) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({map: tex(c), transparent: !!round, alphaTest: round ? 0.5 : 0, polygonOffset: true, polygonOffsetFactor: -2}));
   m.rotation.x = -Math.PI / 2; m.position.set(x, 0.012, z); scene.add(m);
 }
-function floorLamp(x, y, z) { put(scene, new THREE.CylinderGeometry(0.02, 0.02, 1.5, 8), dark, x, y + 0.75, z); put(scene, new THREE.CylinderGeometry(0.16, 0.22, 0.26, 16), new THREE.MeshBasicMaterial({color: 0xffe6b8}), x, y + 1.55, z); put(scene, new THREE.CylinderGeometry(0.18, 0.18, 0.03, 16), dark, x, y + 0.015, z); block(x - 0.2, x + 0.2, z - 0.2, z + 0.2, y > 2 ? 1 : 0); }
+function floorLamp(x, y, z) { put(scene, new THREE.CylinderGeometry(0.02, 0.02, 1.5, 8), dark, x, y + 0.75, z); put(scene, new THREE.CylinderGeometry(0.16, 0.22, 0.26, 16), new THREE.MeshBasicMaterial({color: 0xffe6b8}), x, y + 1.55, z); put(scene, new THREE.CylinderGeometry(0.18, 0.18, 0.03, 16), dark, x, y + 0.015, z); block(x - 0.2, x + 0.2, z - 0.2, z + 0.2, lvOf(y)); }
 // 背中合わせの書架（路地の壁になる）
 function pairX(xc, z, gi, sd) { shelf(xc + 0.19, 0, z, Math.PI / 2, gi, sd, true); shelf(xc - 0.19, 0, z, -Math.PI / 2, gi + 2, sd + 5, true); }
 function pairZ(x, zc, gi, sd) { shelf(x, 0, zc + 0.19, 0, gi, sd, true); shelf(x, 0, zc - 0.19, Math.PI, gi + 1, sd + 3, true); }
@@ -374,6 +400,8 @@ function layout() {
   DOORS.hallW.forEach(([a, b]) => sign('路地の書庫', -9.62, 3.25, (a + b) / 2, Math.PI / 2, 1));
   DOORS.hallN.forEach(([a, b]) => sign('小部屋めぐり', (a + b) / 2, 3.25, -13.62, 0, 1));
   sign('書庫の回廊へ', -9.62, FH + 2.95, 0, Math.PI / 2, 1);
+  sign('3F CDコーナー', 9.0, FH + 2.75, -3.1, Math.PI, 1, true); // 2Fの階段の上り口
+  sign('2F・3F CDコーナー', 6.8, 2.75, 6.25, 0, 1);
   // 1F: 吹き抜けのラウンジ
   tree(0, -2.8);
   sofa(-2.4, 0, -2.8, Math.PI / 2, fabric); sofa(2.4, 0, -2.8, -Math.PI / 2, fabric);
@@ -493,7 +521,7 @@ function mergeStatic() {
 // ---- 追加機能: 検索端末・ランキング・ガチャ・NPC ----
 const ALL = GN.flatMap((g, gi) => GENRES[g].map((b, bi) => ({t: b[0], a: b[1], d: b[2], asin: b[3], genre: g, col: PAL[(gi * 5 + bi * 3) % PAL.length]})));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-const byTitle = t => ALL.find(b => b.t === t);
+const byTitle = t => ALL.find(b => b.t === t) || ((window.KOMOREBI || {}).extraItems || []).find(b => b.t === t); // extraItems: 3FのCDなど、本以外の商品
 // ランキングは手入力のサンプル。本番では自サイトのクリック数などから作る想定
 const RANKING = (window.SHOP_RANKING || []).map(byTitle).filter(Boolean);
 const props = [];
@@ -508,7 +536,7 @@ function kiosk(x, y, z, rot) {
   const fr = put(g, box(0.66, 0.5, 0.05), dark, 0, 1.22, 0.02); fr.rotation.x = -0.4;
   const s = put(g, new THREE.PlaneGeometry(0.6, 0.445), mat, 0, 1.22 + 0.01, 0.05); s.rotation.x = -0.4; s.position.z = 0.03 + 0.026;
   g.position.set(x, y, z); g.rotation.y = rot; scene.add(g); prop(g, openSearch);
-  block(x - 0.35, x + 0.35, z - 0.35, z + 0.35, y > 2 ? 1 : 0);
+  block(x - 0.35, x + 0.35, z - 0.35, z + 0.35, lvOf(y));
 }
 
 const rankC = document.createElement('canvas'); rankC.width = 1024; rankC.height = 576;
@@ -540,7 +568,7 @@ function rankScreen(x, y, z, rot, w, hgt, hang) {
   put(g, box(w + 0.12, hgt + 0.12, 0.08), dark, 0, 0, -0.03);
   put(g, new THREE.PlaneGeometry(w, hgt), rankM, 0, 0, 0.015);
   if (hang) [-1, 1].forEach(s => put(g, new THREE.CylinderGeometry(0.01, 0.01, hang), dark, s * w * 0.4, hgt / 2 + hang / 2, -0.03));
-  else { const yl = y > FH ? y - FH : y; put(g, box(0.1, yl - hgt / 2, 0.1), dark, 0, -yl / 2 - hgt / 4, -0.03); block(x - 0.35, x + 0.35, z - 0.35, z + 0.35, y > FH ? 1 : 0); }
+  else { const yl = y - (y > F3 ? F3 : y > FH ? FH : 0); put(g, box(0.1, yl - hgt / 2, 0.1), dark, 0, -yl / 2 - hgt / 4, -0.03); block(x - 0.35, x + 0.35, z - 0.35, z + 0.35, lvOf(y - 1.5)); }
   g.position.set(x, y, z); g.rotation.y = rot; scene.add(g); prop(g, openRanking);
 }
 
@@ -556,7 +584,7 @@ function gachaMachine(x, y, z, rot) {
   put(g, new THREE.CylinderGeometry(0.07, 0.07, 0.04, 16), M(0xf2ece0), 0, 0.62, 0.31).rotation.x = Math.PI / 2;
   const lab = put(g, new THREE.PlaneGeometry(0.6, 0.14), signMat('運命の一冊'), 0, 0.84, 0.302);
   g.position.set(x, y, z); g.rotation.y = rot; scene.add(g); prop(g, openGacha);
-  block(x - 0.4, x + 0.4, z - 0.4, z + 0.4, y > 2 ? 1 : 0);
+  block(x - 0.4, x + 0.4, z - 0.4, z + 0.4, lvOf(y));
 }
 
 // NPC
@@ -607,7 +635,8 @@ function closeTalk() { $('talk').classList.remove('open'); if (talking) talking.
 // モーダル
 function openModal(html) { $('mbody').innerHTML = html; $('modal').classList.add('open'); }
 function closeModal() { $('modal').classList.remove('open'); }
-const bookRow = (b, extra = '', no = '') => `<li>${no ? `<span class="no">${no}</span>` : ''}<span class="sw" style="background:${esc(b.col)}"></span><span class="tt"><b>${esc(b.t)}</b><span>${esc(b.a)}・${esc(b.genre)}${extra}</span></span><span class="acts"><button class="sbtn" data-open="${ALL.indexOf(b)}">詳しく</button><a class="sbtn dark" href="${esc(amazonUrl(b))}" target="_blank" rel="noopener sponsored">Amazon</a></span></li>`;
+const openAttr = b => ALL.includes(b) ? `data-open="${ALL.indexOf(b)}"` : `data-item="${esc(b.t)}"`; // 本以外（CDなど）はタイトルで開く
+const bookRow = (b, extra = '', no = '') => `<li>${no ? `<span class="no">${no}</span>` : ''}<span class="sw" style="background:${esc(b.col)}"></span><span class="tt"><b>${esc(b.t)}</b><span>${esc(b.a)}・${esc(b.genre)}${extra}</span></span><span class="acts"><button class="sbtn" ${openAttr(b)}>詳しく</button><a class="sbtn dark" href="${esc(amazonUrl(b))}" target="_blank" rel="noopener sponsored">Amazon</a></span></li>`;
 function openSearch() {
   openModal(`<h3>本の検索</h3><p class="lead">店内の本は棚まで案内します。店にない本も、AmazonのKindleストアで探せます。</p><input id="q" type="search" placeholder="タイトル・著者名を入力" autocomplete="off" enterkeyhint="search"><ul class="res" id="qr"></ul><p class="disc">${esc(DISC)}</p>`);
   const q = $('q'); q.addEventListener('input', () => renderSearch(q.value)); renderSearch('');
@@ -635,7 +664,8 @@ function openGacha() {
 // あとで買うリスト（この端末のブラウザにだけ保存）
 let WL = []; try { WL = JSON.parse(localStorage.getItem('komorebi-list')) || []; } catch (e) {}
 function saveWL() { try { localStorage.setItem('komorebi-list', JSON.stringify(WL.map(b => b.t))); } catch (e) {} $('wln').textContent = WL.length; }
-WL = WL.map(t => byTitle(typeof t === 'string' ? t : t.t)).filter(Boolean);
+const WL0 = WL.map(t => typeof t === 'string' ? t : t.t); // CDなどは別ファイルで足されるので、お店が開いてからもう一度ひもづける
+WL = WL0.map(byTitle).filter(Boolean);
 function openWishlist() {
   openModal(`<h3>あとで買うリスト</h3><p class="lead">このブラウザにだけ保存されます。</p><ul class="res">${WL.length ? WL.map(b => bookRow(b).replace('<span class="acts">', `<span class="acts"><button class="sbtn" data-rm="${esc(b.t)}">外す</button>`)).join('') : '<li><span class="tt"><span>まだ入っていません。本を手に取って「あとで買う」を押すと、ここに並びます。</span></span></li>'}</ul><p class="disc">${esc(DISC)}</p>`);
 }
@@ -643,7 +673,7 @@ function openWishlist() {
 function features() {
   kiosk(2.3, 0, 8.4, 0); kiosk(-2.0, FH, 7.4, 0);
   rankScreen(1.8, 3.4, -6.12, 0, 2.6, 1.46, 0.07);
-  rankScreen(9.35, FH + 1.6, -4.5, -Math.PI / 2, 1.3, 0.73, 0);
+  rankScreen(9.35, FH + 1.6, -6.3, -Math.PI / 2, 1.3, 0.73, 0);
   rankScreen(-2.3, 1.75, 8.6, 0, 1.3, 0.73, 0);
   gachaMachine(4.6, 0, 12.6, Math.PI);
   drawRank();
@@ -803,7 +833,10 @@ let cur = null;
 function openPanel(b) {
   EXT.panelHooks.forEach(f => f(b));
   cur = b; closeModal();
-  $('pcover').src = coverCanvas(b, b.col).toDataURL(); $('pcover').alt = b.t + 'の表紙（イメージ）';
+  const cd = b.kind === 'cd'; // CDはジャケット（正方形）
+  $('pcover').src = (cd && b.jacket ? b.jacket() : coverCanvas(b, b.col)).toDataURL(); $('pcover').alt = b.t + (cd ? 'のジャケット（イメージ）' : 'の表紙（イメージ）'); $('pcover').style.height = cd ? 'auto' : '';
+  $('pbuy').textContent = cd ? 'AmazonでCDを見る' : 'AmazonでKindle版を見る';
+  if ($('pnote')) $('pnote').textContent = cd ? '購入はAmazonのページで行います。リンク先はAmazonのミュージック（CD）の検索結果です。' : '購入はAmazonのページで行います。試作のため、リンク先はKindleストアの検索結果です。';
   $('ptitle').textContent = b.t; $('pauthor').textContent = b.a; $('pgenre').textContent = b.genre; $('pdesc').textContent = b.d;
   $('pbuy').href = amazonUrl(b); syncWLBtn(); panel.classList.add('open'); $('hint').style.opacity = 0;
 }
@@ -816,18 +849,19 @@ $('wl').addEventListener('click', openWishlist);
 $('mclose').addEventListener('click', closeModal);
 $('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 $('mbody').addEventListener('click', e => {
-  const t = e.target.closest('[data-open],[data-go],[data-rm],[data-gacha]'); if (!t) return;
+  const t = e.target.closest('[data-open],[data-item],[data-go],[data-rm],[data-gacha]'); if (!t) return;
   if (t.dataset.open) openPanel(ALL[+t.dataset.open]);
+  else if (t.dataset.item) { const b = byTitle(t.dataset.item); if (b) openPanel(b); }
   else if (t.dataset.go) goShelf(t.dataset.go);
   else if (t.dataset.rm) { WL = WL.filter(b => b.t !== t.dataset.rm); saveWL(); openWishlist(); }
   else if (t.dataset.gacha) openGacha();
 });
 function goShelf(g) { const s = spots[g]; if (!s) return; cam.position.set(s.x + Math.sin(s.rot) * 2.0, s.y + 1.6, s.z + Math.cos(s.rot) * 2.0); gy = s.y; yaw = s.rot; pitch = 0.05; closeModal(); }
-function go(lv) { if (lv) { cam.position.set(6.8, FH + 1.6, -4.5); gy = FH; yaw = Math.PI * 0.75; pitch = -0.15; } else { cam.position.set(0, 1.6, 12.3); gy = 0; yaw = 0; pitch = 0.08; } }
-$('f1').addEventListener('click', () => go(0)); $('f2').addEventListener('click', () => go(1));
+function go(lv) { if (lv === 2) { cam.position.set(9.0, F3 + 1.6, 8.6); gy = F3; yaw = Math.PI * 0.3; pitch = -0.05; } else if (lv) { cam.position.set(6.8, FH + 1.6, -4.5); gy = FH; yaw = Math.PI * 0.75; pitch = -0.15; } else { cam.position.set(0, 1.6, 12.3); gy = 0; yaw = 0; pitch = 0.08; } }
+$('f1').addEventListener('click', () => go(0)); $('f2').addEventListener('click', () => go(1)); if ($('f3')) $('f3').addEventListener('click', () => go(2));
 
-function hit(x, z, lv) { const r = 0.3, fy = lv ? FH : 0; return blocks.some(b => b[4] === lv && x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r) || npcs.some(n => Math.abs(n.g.position.y - fy) < 1 && Math.hypot(n.g.position.x - x, n.g.position.z - z) < 0.5); }
-function tryMove(nx, nz) { const g = groundAt(nx, nz, gy); if (g === null || Math.abs(g - gy) > 0.6 || hit(nx, nz, gy > 2.2 ? 1 : 0)) return false; cam.position.x = nx; cam.position.z = nz; gy = g; return true; }
+function hit(x, z, lv) { const r = 0.3, fy = lv * FH; return blocks.some(b => b[4] === lv && x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r) || npcs.some(n => Math.abs(n.g.position.y - fy) < 1 && Math.hypot(n.g.position.x - x, n.g.position.z - z) < 0.5); }
+function tryMove(nx, nz) { const g = groundAt(nx, nz, gy); if (g === null || Math.abs(g - gy) > 0.6 || hit(nx, nz, lvOf(gy))) return false; cam.position.x = nx; cam.position.z = nz; gy = g; return true; }
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 
@@ -845,7 +879,7 @@ function loop(now) {
     tryMove(p.x + dx, p.z); tryMove(p.x, p.z + dz);
   }
   cam.position.y += (gy + 1.6 - cam.position.y) * Math.min(1, dt * 12);
-  const lv = gy > 2.2 ? 1 : 0; if (lv !== lvShown) { lvShown = lv; $('f1').classList.toggle('on', !lv); $('f2').classList.toggle('on', !!lv); }
+  const lv = lvOf(gy); if (lv !== lvShown) { lvShown = lv; ['f1', 'f2', 'f3'].forEach((id, i) => $(id) && $(id).classList.toggle('on', lv === i)); }
   updateNPC(dt, now); updateExplore(dt, now);
   for (const f of SHOP3D.onFrame) f(dt, now);
   if (talking && (talking.g.position.distanceTo(cam.position) > 5)) closeTalk();
@@ -858,12 +892,14 @@ function loop(now) {
 
 // ---- 追加機能（js/extras.js）とのつなぎ ----
 // extras.js は KOMOREBI.ready(api => …) で店内に物を置いたり、書店員の会話や本のパネルにボタンを足したりできます
-const EXT = window.KOMOREBI = {ready: f => EXT.started ? f(API) : EXT.inits.push(f), started: false, inits: [], talkButtons: [], panelHooks: []};
-const API = EXT.api = {THREE, renderer, scene, cam, blocks, ALL, RANKING, GN, spots, feats, props, FH, put, box, canvas, tex, M, oak, oakD, block, prop, sign, coverCanvas, openPanel, openModal, closeModal, goShelf, esc, DISC, amazonUrl, kindleSearch, $};
+const EXT = window.KOMOREBI = {ready: f => EXT.started ? f(API) : EXT.inits.push(f), started: false, inits: [], talkButtons: [], panelHooks: [], extraItems: []};
+const API = EXT.api = {openAttr, THREE, renderer, scene, cam, blocks, ALL, RANKING, GN, spots, feats, props, rows, FH, F3, H3, put, box, canvas, tex, M, oak, oakD, white, dark, fabric, fabric2, block, prop, sign, sofa, table, plant, rug, pendant, person, vText, label, mergeGeos, coverCanvas, openPanel, openModal, closeModal, goShelf, esc, DISC, amazonUrl, kindleSearch, musicSearch, $};
 
 // 別ファイルの機能（js/visitors.js など）がお店の3D空間に入れるようにする窓口
 const SHOP3D = window.SHOP3D = {scene, cam, FH, onFrame: [], get ground() { return gy; }, get yaw() { return yaw; }};
-(document.fonts ? Promise.race([document.fonts.load('700 30px "Shippori Mincho"'), new Promise(r => setTimeout(r, 2500))]) : Promise.resolve()).then(() => {
-  building(); layout(); features(); EXT.started = true; EXT.inits.forEach(f => f(API)); resize(); $('load').remove(); requestAnimationFrame(loop);
+// フォントの読み込みと、ページのすべてのスクリプト（CDコーナーなど）がそろってから開店する
+const domReady = new Promise(r => document.readyState === 'loading' ? addEventListener('DOMContentLoaded', r) : r());
+Promise.all([domReady, document.fonts ? Promise.race([document.fonts.load('700 30px "Shippori Mincho"'), new Promise(r => setTimeout(r, 2500))]).catch(() => {}) : null]).then(() => {
+  building(); layout(); features(); EXT.started = true; EXT.inits.forEach(f => f(API)); WL = WL0.map(byTitle).filter(Boolean); $('wln').textContent = WL.length; resize(); $('load').remove(); requestAnimationFrame(loop);
 });
 }
