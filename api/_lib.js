@@ -41,9 +41,20 @@ export async function redis(cmds) {
 // Ablyの使用量（今月・今日のメッセージ数）。Ablyへの問い合わせは5分に1回だけ（Upstashに覚えておく）。
 export async function ablyUsage(key, cached) {
   if (cached) { try { const c = JSON.parse(cached); if (Date.now() - c.at < 5 * 60e3) return c; } catch {} }
-  const auth = 'Basic ' + Buffer.from(key).toString('base64');
-  const get = unit => fetch((process.env.ABLY_REST_BASE || 'https://main.realtime.ably.net') + '/stats?unit=' + unit + '&limit=1&direction=backwards', { headers: { Authorization: auth, Accept: 'application/json' } })
-    .then(r => r.ok ? r.json() : Promise.reject(new Error('ably stats ' + r.status)));
+  // Ablyの「アクセストークン」（Control API、read:stats）が環境変数 ABLY_CONTROL_TOKEN にあればそれを使う。
+  // 新しい料金体系（MAU）のアカウントでは、APIキーでの /stats が 401 になることがあるため。
+  const ctl = String(process.env.ABLY_CONTROL_TOKEN || '').trim();
+  const appId = key.split('.')[0];
+  const url = unit => ctl
+    ? (process.env.ABLY_CONTROL_BASE || 'https://control.ably.net/v1') + '/apps/' + encodeURIComponent(appId) + '/stats?unit=' + unit + '&limit=1&direction=backwards'
+    : (process.env.ABLY_REST_BASE || 'https://main.realtime.ably.net') + '/stats?unit=' + unit + '&limit=1&direction=backwards';
+  const headers = { Authorization: ctl ? 'Bearer ' + ctl : 'Basic ' + Buffer.from(key).toString('base64'), Accept: 'application/json' };
+  const get = unit => fetch(url(unit), { headers }).then(async r => {
+    if (r.ok) return r.json();
+    let code = '';
+    try { const j = await r.json(); code = ' ' + ((j.error && j.error.code) || j.code || '') + ' ' + String((j.error && j.error.message) || j.message || '').slice(0, 120); } catch {}
+    throw new Error((ctl ? 'ably control stats ' : 'ably stats ') + r.status + code);
+  });
   const count = s => {
     const e = Array.isArray(s) ? s[0] : s;
     if (!e) return 0;
