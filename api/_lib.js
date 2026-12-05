@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from 'node:crypto';
 // api/ の中で共有する小さな道具（ファイル名が _ で始まるので、Vercelでは公開されません）。
 // 無料枠を絶対に超えないための「上限」はここにまとめています。数字を小さくすると、より早く止まります。
 export const LIMITS = {
@@ -46,17 +47,30 @@ export async function ablyUsage(key, cached) {
   const ctl = String(process.env.ABLY_CONTROL_TOKEN || '').trim();
   const appId = key.split('.')[0];
   const q = unit => '/stats?unit=' + unit + '&limit=1&direction=backwards';
+  // MAU料金のアカウントはAPIキー直接（Basic認証）だと 40161 になるので、
+  // サーバーだけで使う短い通行証（clientId komorebi-server、60秒）を取ってから読む。
+  const restBase = process.env.ABLY_REST_BASE || 'https://main.realtime.ably.net';
+  let bearer = null;
+  const serverToken = () => bearer || (bearer = (async () => {
+    const i = key.indexOf(':');
+    const t = { keyName: key.slice(0, i), ttl: 60e3, capability: JSON.stringify({ '*': ['*'] }), clientId: 'komorebi-server', timestamp: Date.now(), nonce: randomBytes(16).toString('hex') };
+    t.mac = createHmac('sha256', key.slice(i + 1)).update([t.keyName, t.ttl, t.capability, t.clientId, t.timestamp, t.nonce].join('\n') + '\n').digest('base64');
+    const r = await fetch(restBase + '/keys/' + encodeURIComponent(t.keyName) + '/requestToken', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(t) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.token) throw new Error('ably token ' + r.status + ' ' + ((j.error && j.error.code) || '') + ' ' + String((j.error && j.error.message) || '').slice(0, 120));
+    return 'Bearer ' + Buffer.from(j.token).toString('base64');
+  })());
   const ways = [{
     name: 'ably stats',
-    url: unit => (process.env.ABLY_REST_BASE || 'https://main.realtime.ably.net') + q(unit),
-    headers: { Authorization: 'Basic ' + Buffer.from(key).toString('base64'), 'X-Ably-ClientId': Buffer.from('komorebi-server').toString('base64'), Accept: 'application/json' },
+    url: unit => restBase + q(unit),
+    headers: async () => ({ Authorization: await serverToken(), Accept: 'application/json' }),
   }];
   if (ctl) ways.push({
     name: 'ably control stats',
     url: unit => (process.env.ABLY_CONTROL_BASE || 'https://control.ably.net/v1') + '/apps/' + encodeURIComponent(appId) + q(unit),
-    headers: { Authorization: 'Bearer ' + ctl, Accept: 'application/json' },
+    headers: async () => ({ Authorization: 'Bearer ' + ctl, Accept: 'application/json' }),
   });
-  const get = (w, unit) => fetch(w.url(unit), { headers: w.headers }).then(async r => {
+  const get = async (w, unit) => fetch(w.url(unit), { headers: await w.headers() }).then(async r => {
     if (r.ok) return r.json();
     let code = '';
     try { const j = await r.json(); code = ' ' + ((j.error && j.error.code) || j.code || '') + ' ' + String((j.error && j.error.message) || j.message || '').slice(0, 120); } catch {}
