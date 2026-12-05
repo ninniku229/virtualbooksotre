@@ -35,7 +35,7 @@ const fontLink = document.createElement('link'); fontLink.rel = 'stylesheet'; fo
 const css = document.createElement('style');
 css.textContent = `
 .card:has(.rd){width:min(880px,100%)}
-.rd .tate{writing-mode:vertical-rl;height:min(56vh,520px);overflow-x:auto;overflow-y:hidden;margin:6px 0 4px;padding:20px 18px;background:#fffdf7;border:1px solid #ece2d2;border-radius:10px;font:500 18px/2 "Shippori Mincho",serif;color:#2b2118}
+.rd .tate{writing-mode:vertical-rl;width:100%;height:min(56vh,520px);overflow-x:auto;overflow-y:hidden;margin:6px 0 4px;padding:20px 18px;background:#fffdf7;border:1px solid #ece2d2;border-radius:10px;font:500 18px/2 "Shippori Mincho",serif;color:#2b2118}
 .rd .tate:focus-visible{outline:3px solid #4a8bb0;outline-offset:2px}
 .rd .tate p{margin:0}
 .rd .tate p.gap{margin-left:1em}
@@ -172,8 +172,8 @@ function guide(genre) {
   const s = A.spots[genre]; if (!s) return;
   A.goShelf(genre);
   const {THREE, scene} = A;
-  if (!arrow) { arrow = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 20), new THREE.MeshBasicMaterial({color: 0xf2b24a})); arrow.rotation.x = Math.PI; }
-  arrow.position.set(s.x + Math.sin(s.rot) * 0.45, s.y + 2.3, s.z + Math.cos(s.rot) * 0.45); arrow.userData.y0 = arrow.position.y; scene.add(arrow);
+  if (!arrow) { arrow = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 20), new THREE.MeshBasicMaterial({color: 0xf2b24a})); arrow.rotation.x = Math.PI; }
+  arrow.position.set(s.x + Math.sin(s.rot) * 0.45, s.y + 2.45, s.z + Math.cos(s.rot) * 0.45); arrow.userData.y0 = arrow.position.y; scene.add(arrow);
   const first = !arrowUntil || arrowUntil < performance.now(); arrowUntil = performance.now() + 20000;
   if (first) requestAnimationFrame(function bob(t) { if (t > arrowUntil) { scene.remove(arrow); return; } arrow.position.y = arrow.userData.y0 + Math.sin(t / 250) * 0.08; arrow.rotation.y = t / 600; requestAnimationFrame(bob); });
 }
