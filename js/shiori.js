@@ -110,10 +110,7 @@
       };
     }
 
-    // スマホでは右上のボタンが増えて店名と重なるので、店名の下に折り返して並べる
-    const css = document.createElement('style');
-    css.textContent = '@media(max-width:600px){.hud-r{top:90px;left:12px;right:12px;flex-wrap:wrap;justify-content:flex-end}.hud-r .hbtn{min-height:40px;padding:0 12px;font-size:13px}}';
-    document.head.appendChild(css);
+    // スマホでのボタンの並びは css/mobile.css にまとめてある
     const btn = document.createElement('button');
     btn.className = 'hbtn'; btn.textContent = 'しおり'; btn.title = '棚にひとことメモをはさむ・読む';
     const hud = document.querySelector('.hud-r'); if (hud) hud.prepend(btn);
