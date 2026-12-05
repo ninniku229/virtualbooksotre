@@ -29,7 +29,6 @@ window.SHOP_TACHIYOMI_LIST = [
   { title: 'ドグラ・マグラ', author: '夢野久作' },
   { title: '半七捕物帳', author: '岡本綺堂' },
   { title: '高野聖', author: '泉鏡花' },
-  { title: '春と修羅', author: '宮沢賢治' },
   { title: '山羊の歌', author: '中原中也' },
   { title: '月に吠える', author: '萩原朔太郎' },
   { title: '一握の砂', author: '石川啄木' },

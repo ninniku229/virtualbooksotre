@@ -223,7 +223,7 @@ function panelExtras(b) {
   if (!pop) { pop = document.createElement('div'); pop.id = 'ppop'; pop.className = 'pop'; pd.parentNode.insertBefore(pop, pd); }
   if (!tryB) { tryB = document.createElement('button'); tryB.id = 'ptry'; tryB.className = 'sbtn'; A.$('pwl').after(tryB); tryB.addEventListener('click', () => { const t = tFind(tryB.dataset.key); if (t) openRead(t.key); }); }
   const text = popText(b); pop.hidden = !text; pop.innerHTML = text ? `<small>${A.esc(popHead(b))}</small>${A.esc(text)}` : '';
-  const tb = tFind(b.t); tryB.hidden = !tb; tryB.dataset.key = tb ? tb.key : ''; tryB.textContent = '試し読みする（青空文庫）';
+  const tb = tFind(b.t); tryB.style.display = tb ? '' : 'none'; tryB.dataset.key = tb ? tb.key : ''; tryB.textContent = '試し読みする（青空文庫）';
 }
 
 K.talkButtons.push(['今の気分で選んでもらう', openMood]);
