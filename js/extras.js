@@ -83,7 +83,7 @@ const SAFE = p => p.replace(/<(?!\/?(ruby|rp|rt)>)[^>]*>/g, '');
 function openRead(key) {
   const tb = tFind(key) || {key, author: ''};
   A.openModal(`<div class="rd"><h3>『${A.esc(tb.key)}』</h3><p class="lead">${A.esc(tb.author)} ・ 試し読み</p><p class="swipe">右から左へ読み進めます（横にスクロール）。</p><div class="tate" id="tate" tabindex="0">本をひらいています…</div><div id="tfoot"></div></div>`);
-  const tate = A.$('tate');
+  const tate = A.$('tate'); if (K.page) K.page();
   tate.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { tate.scrollLeft -= e.deltaY; e.preventDefault(); } }, {passive: false});
   loadText().then(all => {
     if (!A.$('tate')) return; // もう閉じた
