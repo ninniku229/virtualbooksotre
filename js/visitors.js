@@ -104,7 +104,8 @@
     };
     ably.connection.on('connected', () => { say('Ablyにつながりました'); join(); });
     ably.connection.on('suspended', st => say('つながりにくい状態です: ' + (st && st.reason && st.reason.message)));
-    ably.connection.on('disconnected', () => { ready = false; });
+    ably.connection.on('disconnected', st => { ready = false; say('切断: ' + (st && st.reason ? st.reason.code + ' ' + st.reason.message : '理由不明')); });
+    ably.connection.on('connecting', () => say('Ablyに接続中…'));
     ably.connection.on('closed', () => { ready = false; for (const id of [...people.keys()]) drop(id); count(); });
     ably.connection.on('failed', st => { say('接続できませんでした: ' + (st && st.reason && st.reason.message)); ready = false; for (const id of [...people.keys()]) drop(id); chip.remove(); });
 
