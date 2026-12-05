@@ -49,11 +49,11 @@ const SLABS = [[-X, X, -Z, -6], [-X, X, 6, Z], [-X, -4, -6, 6], [4, 5.6, -6, 6],
 const FLOORS = [
   [-X, X, -Z, Z, 0], [-26, -X, -Z, Z, 0], [-X, X, -30, -Z, 0], [-22, -12, -21, -Z, 0],
   ...SLABS.map(r => [...r, FH]),
-  [-26, -22, -Z, 4.5, FH],   // 書庫の2階回廊
+  [-26, -22, -Z, 3, FH],     // 書庫の2階回廊
   [-22, -X, -1, 1, FH],      // 回廊とホール2階をつなぐ橋
 ];
 // 階段 [x0, x1, z0, z1, 下端のz, 上端のz]
-const RAMPS = [[5.6, 8, -3, 6, 6, -3], [-25.4, -23, 4.5, 13.5, 13.5, 4.5]];
+const RAMPS = [[5.6, 8, -3, 6, 6, -3], [-26, -23.6, 3, 12, 12, 3]];
 const inRect = (x, z, r) => x >= r[0] && x <= r[1] && z >= r[2] && z <= r[3];
 const onFloor = (x, z, y) => FLOORS.some(f => f[4] === y && inRect(x, z, f));
 const inStair = (x, z) => RAMPS.some(r => inRect(x, z, r));
@@ -157,7 +157,7 @@ function building() {
   ceilPlane(-22, -12, -21, -Z, 3.2, M(0x7a5a40));
   // ダウンライト（ホール1F天井・回廊の下・小部屋）
   for (let x = -8; x <= 8; x += 4) for (let z = -12; z <= 12; z += 4) if (onFloor(x, z, FH) && !inStair(x, z)) downlight(x, FH - 0.3, z);
-  for (let z = -12; z <= 4; z += 4) downlight(-24, FH - 0.3, z);
+  for (let z = -12; z <= 2; z += 4) downlight(-24, FH - 0.3, z);
   for (const x of [-6.7, 0, 6.7]) for (const z of [-18, -26]) downlight(x, NW - 0.01, z);
   // 照明
   scene.add(new THREE.HemisphereLight(0xfff8ee, 0xc8ab88, 0.95));
@@ -171,11 +171,11 @@ function building() {
   // 吹き抜け・回廊・橋の手すり
   rail(-4, 4, -6, -6); rail(-4, 4, 6, 6); rail(-4, -4, -6, 6); rail(4, 4, -6, 6);
   rail(5.6, 5.6, -3, 6); rail(8, 8, -3, 6); rail(5.6, 8, 6, 6);
-  rail(-22, -22, -Z, -1); rail(-22, -22, 1, 4.5); rail(-26, -25.4, 4.5, 4.5); rail(-23, -22, 4.5, 4.5);
+  rail(-22, -22, -Z, -1); rail(-22, -22, 1, 3); rail(-23.6, -22, 3, 3);
   rail(-22, -X, -1, -1); rail(-22, -X, 1, 1);
   // 階段（ホールの右側と、書庫の西の奥）
   stairs(6.8, 2.4, 6, -3);
-  stairs(-24.2, 2.4, 13.5, 4.5);
+  stairs(-24.8, 2.4, 12, 3); // 登り口の前に2mの余裕をとる
 }
 
 // ---- 本棚 ----
@@ -220,7 +220,10 @@ function shelf(x, y, z, rot, gi, sd, tall) {
   if (tall) { put(g, box(W, H - top, D), oak, 0, (H + top) / 2, 0); put(g, signGeo, signMat(GN[gi]), 0, (H + top) / 2, D / 2 + 0.003); }
   else { const s = put(g, signGeo, signMat(GN[gi]), 0, H + 0.1, D / 2 - 0.06); s.scale.set(0.8, 0.8, 1); }
   for (let i = 0; i < n; i++) {
-    const rt = rowTex(gi, (sd + i) % 4), y0 = base + i * rh + 0.0175;
+    const y0 = base + i * rh + 0.0175;
+    // 本は目の高さの段（下から3〜5段目）だけ。それ以外の段は飾り
+    if (y0 < 0.9 || y0 > 2.3) { decor(g, y0, rh - 0.06, (Math.abs(Math.round(x * 131 + z * 71 + y * 7)) * 31 + i * 977 + gi * 13 + sd) % 99991 + 1); continue; }
+    const rt = rowTex(gi, (sd + i) % 4);
     const r = put(g, rowGeo, rt.m, 0, y0 + PH / 2, D / 2 - 0.03); r.userData.segs = rt.segs; rows.push(r);
     put(g, box(PW, 0.24, 0.26), pageM, 0, y0 + 0.12, D / 2 - 0.17);
   }
@@ -237,6 +240,28 @@ function shelfRun(axis, c, a, b, y, rot, gi, tall, skip = [], sd = 0) {
     const t = a + pad + 1.85 * (i + 0.5);
     if (skip.some(([p, q]) => t + 0.92 > p && t - 0.92 < q)) continue;
     if (axis === 'x') shelf(c, y, t, rot, gi + Math.floor(i / 2), sd + i, tall); else shelf(t, y, c, rot, gi + Math.floor(i / 2), sd + i, tall);
+  }
+}
+
+// ---- 棚の飾り（本を置かない段に並べる） ----
+const DECO = {pot: M(0xece6da), clay: M(0xc27a52), glazeB: M(0x46657e), glazeG: M(0x7c9a78), glazeY: M(0xe0c27a), basket: M(0xb08a5a), frame: M(0x5a4636), pic: [M(0xd8c7a0), M(0x9fb7c0), M(0xd3a99a), M(0xa9bf96)], bk: [M(0x7a2e2a), M(0x2f4a6b), M(0xe8e2d4), M(0x3d5a3a), M(0xc9b48a), M(0x5a4a3a)]};
+const dGeo = {jar: new THREE.CylinderGeometry(1, 0.78, 1, 10), ball: new THREE.SphereGeometry(1, 8, 6)};
+const q2 = v => Math.round(v * 50) / 50; // 寸法をそろえて形の使い回しを増やす
+function decor(g, y0, h, k) {
+  const r = n => { k = (k * 16807) % 2147483647; return (k % 10000) / 10000 * n; }, z = 0.0;
+  const jar = (x, rad, hh, mat) => { hh = Math.min(hh, h); const m = put(g, dGeo.jar, mat, x, y0 + hh / 2, z); m.scale.set(rad, hh, rad); };
+  const ball = (x, y, rad, mat, sy = 1) => { const m = put(g, dGeo.ball, mat, x, y, z); m.scale.set(rad, rad * sy, rad); };
+  const glaze = () => [DECO.pot, DECO.glazeB, DECO.glazeG, DECO.glazeY, DECO.clay][Math.floor(r(5))];
+  const frame = (x, w, hh) => { hh = Math.min(hh, h); const f = put(g, box(q2(w), q2(hh), 0.02), DECO.frame, x, y0 + hh / 2, -0.1); f.rotation.x = -0.12; const p = put(g, box(q2(w * 0.78), q2(hh * 0.74), 0.01), DECO.pic[Math.floor(r(4))], x, y0 + hh / 2, -0.088); p.rotation.x = -0.12; };
+  const stack = (x, n) => { let yy = y0; for (let j = 0; j < n; j++) { const th = q2(0.03 + r(0.03)); put(g, box(q2(0.26 + r(0.1)), th, 0.2), DECO.bk[Math.floor(r(6))], x + r(0.04) - 0.02, yy + th / 2, z); yy += th; } return yy; };
+  const upright = (x0, n) => { let x = x0; for (let j = 0; j < n; j++) { const w = q2(0.03 + r(0.02)), hh = Math.min(h, q2(0.24 + r(0.1))); put(g, box(w, hh, 0.18), DECO.bk[Math.floor(r(6))], x, y0 + hh / 2, z); x += w + 0.004; } };
+  const plant = (x, s) => { jar(x, 0.08 * s, 0.13 * s, glaze()); [[0, 0.24, 0.1], [0.06, 0.29, 0.07], [-0.06, 0.27, 0.075]].forEach(([dx, dy, rr], i) => ball(x + dx * s, y0 + Math.min(dy * s, h - rr * s), rr * s, i ? leaf2 : leaf)); };
+  switch (Math.floor(r(5))) {
+    case 0: plant(-0.12 + r(0.24), 1); jar(-0.58, 0.05, 0.22, glaze()); jar(0.55, 0.06, 0.16, glaze()); break;
+    case 1: { const top = stack(-0.42, 2 + Math.floor(r(3))), vh = Math.max(0.04, Math.min(0.14, y0 + h - top)); const v = put(g, dGeo.jar, glaze(), -0.42, top + vh / 2, z); v.scale.set(0.04, vh, 0.04); frame(0.3, 0.3, 0.34); break; }
+    case 2: jar(-0.45, 0.09, 0.24, glaze()); jar(-0.1, 0.06, 0.32, glaze()); jar(0.22, 0.1, 0.16, glaze()); ball(0.56, y0 + 0.07, 0.07, glaze()); break;
+    case 3: put(g, box(0.5, q2(Math.min(0.24, h)), 0.3), DECO.basket, -0.38, y0 + Math.min(0.24, h) / 2, z); put(g, box(0.44, q2(Math.min(0.2, h)), 0.3), DECO.basket, 0.34, y0 + Math.min(0.2, h) / 2, z); break;
+    default: upright(-0.7, 6 + Math.floor(r(4))); put(g, box(0.02, 0.16, 0.14), dark, -0.2, y0 + 0.08, z); jar(0.25, 0.03, 0.12, DECO.frame); ball(0.25, y0 + 0.12 + 0.09, 0.09, glaze()); plant(0.6, 0.7);
   }
 }
 
@@ -317,12 +342,12 @@ function layout() {
   // 路地の名前の看板
   [['しおり小路', -11.5], ['ふるほん横丁', -14.4], ['ねこ町通り', -17.4], ['月見坂', -20.25]].forEach(([t, x]) => { sign(t, x, 3.3, 12.2, 0, 1.1, true); [-0.45, 0.45].forEach(dx => put(scene, new THREE.CylinderGeometry(0.006, 0.006, CEIL - 3.4), dark, x + dx, (CEIL + 3.4) / 2, 12.2)); });
   // 回廊の下: 中くらいの書架と読書コーナー
-  shelfRun('x', -25.75, -13.9, 4.3, 0, Math.PI / 2, 3, 'mid', [], 1);
-  sofa(-25.0, 0, -6.6, Math.PI / 2, fabric, 1.8); table(-24.05, 0, -6.6, 0.6, 0.9); floorLamp(-25.0, 0, -8.1); plant(-25.0, 0, 2.6, 0.9);
+  shelfRun('x', -25.75, -13.9, 2.8, 0, Math.PI / 2, 3, 'mid', [], 1);
+  sofa(-25.0, 0, -6.6, Math.PI / 2, fabric, 1.8); table(-24.05, 0, -6.6, 0.6, 0.9); floorLamp(-25.0, 0, -8.1); plant(-24.6, 0, 2.3, 0.9);
   // 2階回廊: 窓と書架が交互に並ぶ
-  for (let i = 0; i < 9; i++) if (i % 3 !== 1) shelf(-25.75, FH, -13.85 + 0.1 + 1.85 * (i + 0.5), Math.PI / 2, 2 + Math.floor(i / 3), i, true);
+  for (let i = 0; i < 9; i++) if (i % 3 !== 1 && i < 8) shelf(-25.75, FH, -13.85 + 0.1 + 1.85 * (i + 0.5), Math.PI / 2, 2 + Math.floor(i / 3), i, true);
   sofa(-23.6, FH, -13.3, 0, fabric2, 1.6); plant(-22.6, FH, -6.2); plant(-22.6, FH, -12.4, 0.8);
-  sign('書庫の2階回廊', -22.05, FH + 1.35, 3.6, Math.PI / 2, 0.9, true);
+  sign('書庫の2階回廊', -22.05, FH + 1.35, 2.2, Math.PI / 2, 0.9, true);
 
   // ===== 北の小部屋めぐり =====
   const R = {A0: [-X, -3.33, -22, -Z], A1: [-3.33, 3.33, -22, -Z], A2: [3.33, X, -22, -Z], B0: [-X, -3.33, -30, -22], B1: [-3.33, 3.33, -30, -22], B2: [3.33, X, -30, -22]};
@@ -649,7 +674,7 @@ function explore() {
   halo = lectern(-20.25, -13.45, 0);
   refreshBoard = guideBoard(-3.6, 11.0, 0.6);
   person({name: '古書店主', staff: true, shirt: 0x7a5a3a, pants: 0x3a3430, hair: 0x9a9a9a, x: -11.5, y: 0, z: -12, path: [[-11.5, -12.8], [-11.5, 12.6]], speed: 0.5, lines: ['路地は少し入り組んでいます。迷ったら2階の橋から見下ろすと、全体が見えますよ。', '「ねこ町通り」の突き当たりの本棚、一冊だけ飛び出している本があるんです。…押してみました？', '回廊の下の読書コーナー、書架のすき間の奥で本が光っているのを見た、という人がいましてね。']});
-  person({name: '買い物客', shirt: 0xc9b48a, pants: 0x2f3a44, hair: 0x2a1e16, x: -23.8, y: FH, z: -10, path: [[-23.8, -12.2], [-23.8, 3.8]], speed: 0.5, lines: ['ここから見下ろすと、路地が迷路みたいでしょう。', '窓の光で読むのが好きで、いつもこの回廊に来るんです。']});
+  person({name: '買い物客', shirt: 0xc9b48a, pants: 0x2f3a44, hair: 0x2a1e16, x: -23.8, y: FH, z: -10, path: [[-23.8, -12.2], [-23.8, 2.2]], speed: 0.5, lines: ['ここから見下ろすと、路地が迷路みたいでしょう。', '窓の光で読むのが好きで、いつもこの回廊に来るんです。']});
   person({name: '買い物客', shirt: 0x2f4a6b, pants: 0x5a4a3a, hair: 0x5a3a22, x: -15.8, y: FH, z: 0.62, ry: 0, lines: ['橋の上からだと、書庫の路地がよく見えますよ。', '下の看板、路地ごとに名前がついているんですって。']});
   person({name: '書店員', staff: true, recommend: true, shirt: 0xe9dcc0, pants: 0x3a3430, hair: 0x1e1612, x: 1.6, y: 0, z: -15.6, ry: Math.PI});
   person({name: '買い物客', shirt: 0x8aa0a8, pants: 0x2a2a2a, hair: 0x2a1e16, x: -1.2, y: 0, z: -27.9, ry: 0.5, lines: ['この先の部屋、天井が星空なんですよ。', '小部屋をめぐっていると、迷路みたいで楽しいですね。']});
