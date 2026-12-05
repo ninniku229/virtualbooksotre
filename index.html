@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>こもれび書店</title>
-<meta name="description" content="2階建ての明るい書店を3Dで歩いて、気になる本をKindleで探せるバーチャル書店。">
+<meta name="description" content="3階建ての明るい書店を3Dで歩いて、気になる本をKindleで、3階のCDコーナーではCDを探せるバーチャル書店。">
 <meta property="og:title" content="こもれび書店">
-<meta property="og:description" content="2階建ての明るい書店を3Dで歩いて、気になる本をKindleで探せるバーチャル書店。">
+<meta property="og:description" content="3階建ての明るい書店を3Dで歩いて、気になる本をKindleで、3階のCDコーナーではCDを探せるバーチャル書店。">
 <meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
@@ -79,10 +79,10 @@ html,body{margin:0;height:100%;background:#efe7da;color:var(--ink);font:16px/1.6
 </head>
 <body>
 <div id="load">お店をひらいています…</div>
-<canvas id="c" aria-label="2階建ての書店の3D店内"></canvas>
+<canvas id="c" aria-label="3階建ての書店の3D店内"></canvas>
 <div class="sign">
   <div><h1>こもれび書店</h1><p>本は青空文庫の名作から ・ <a href="about.html" style="color:inherit">このサイトについて</a></p></div>
-  <div class="fl" role="group" aria-label="フロア移動"><button id="f1" class="on">1F</button><button id="f2">2F</button></div>
+  <div class="fl" role="group" aria-label="フロア移動"><button id="f1" class="on">1F</button><button id="f2">2F</button><button id="f3">3F</button></div>
 </div>
 <div class="cross"></div>
 <div class="hint" id="hint">ドラッグで見回す ・ WASD / 矢印キーで歩く ・ 西の書庫や北の小部屋も探検してみて ・ 本や人、端末をクリック</div>
@@ -96,7 +96,7 @@ html,body{margin:0;height:100%;background:#efe7da;color:var(--ink);font:16px/1.6
   <p class="ds" id="pdesc"></p>
   <a class="buy" id="pbuy" href="#" target="_blank" rel="noopener sponsored">AmazonでKindle版を見る</a>
   <button class="sbtn" id="pwl" style="width:100%;margin-top:10px">あとで買うリストに入れる</button>
-  <p class="note">購入はAmazonのページで行います。試作のため、リンク先はKindleストアの検索結果です。</p>
+  <p class="note" id="pnote">購入はAmazonのページで行います。試作のため、リンク先はKindleストアの検索結果です。</p>
   <p class="note" id="pdisc"></p>
   <p class="note"><a href="about.html" style="color:inherit">このサイトについて・プライバシーポリシー</a></p>
 </aside>
@@ -118,6 +118,8 @@ html,body{margin:0;height:100%;background:#efe7da;color:var(--ink);font:16px/1.6
 <script src="js/share.js"></script>
 <script src="js/visitors.js"></script>
 <script src="js/stats.js"></script>
+<script src="data/cds.js"></script>
+<script src="js/cds.js"></script>
 <script src="js/shiori.js"></script>
 </body>
 </html>

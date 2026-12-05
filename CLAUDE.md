@@ -9,6 +9,7 @@
 - ほかのお客さんの表示は `js/visitors.js`（`window.SHOP3D` フック経由、Ably）。鍵は Vercel の環境変数 `ABLY_API_KEY` だけに置き、ブラウザには `api/visitors-token.js` の短時間トークンだけを渡す。送るのは位置と向きのみ（名前・チャット・保存なし）。設定手順は `SETUP-visitors.md`。
 - 季節の棚 `js/season.js`（`data/events.js`、`?season=MM-DD` で確認）、BGM・環境音 `js/sound.js`（Web Audioで生成。録音素材は使わない）、SNSシェア `js/share.js`（`?book=タイトル` で本を開く）。どれも `window.KOMOREBI` フック経由。
 - 手に取った本の共有も `js/visitors.js`（Ablyで本のタイトルだけ送る。店内の本と一致したときだけ表示）。「今日のお店」は `js/stats.js` + `api/stats.js`（Upstash Redis。環境変数 KV_REST_API_URL / KV_REST_API_TOKEN、未設定ならボタン非表示）。
+- 3F（CDコーナー）: 床・壁・2F→3F階段は `app.js`（F3=9、階段の穴 x8〜10・z-3〜6、`lvOf()` で階を判定、RAMPSの7番目は下端の高さ）。中身は `js/cds.js` + `data/cds.js`（`kind:'cd'` でパネル文言とリンク先がAmazonミュージック検索 `i=popular` に切り替わる）。ジャケットは自動生成のイメージで、実物のジャケット画像は使わない。
 - オーナーは日本語話者で非エンジニア寄り。変更内容は日本語で短く説明する。
 - 無料枠ガード: 上限は `api/_lib.js` の `LIMITS` に集約（Ably月400人・月350万/日12万メッセージ・1部屋12人×20部屋、Upstash 1日1万コマンド。しおりもこの中に数え、さらにしおりだけで1日4000まで）。Upstash呼び出しは必ず `_lib.js` の `redis()` を通して日次の予算に数える。上限時はブラウザが「ひとり見学」になる。オーナーは「絶対に無料枠を超えたくない」方針。
 - しおり（棚にひとことメモ）は `js/shiori.js` + `api/shiori.js`（「今日のお店」と同じUpstash）。無料枠を守るため、読み込みはCDNに10分キャッシュ、1人1日3枚・店全体1日60枚・最大80枚・しおり機能のRedisコマンド1日4000まで（`_lib.js` の `redis()` 経由で全体の1日1万にも数える。超えたらその日は休み）。不適切語の簡易フィルタと通報（2人で非表示）あり。上限の数字は `api/shiori.js` の先頭。

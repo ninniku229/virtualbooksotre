@@ -6,7 +6,7 @@ import { LIMITS, hasRedis, redis, ablyUsage, jstDate } from './_lib.js';
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   const key = String(process.env.ABLY_API_KEY || '').trim();
-  const shape = { looksLikeAblyKey: /^[\w-]+\.[\w-]+:[^\s]+$/.test(key), appId: key.split('.')[0].slice(0, 12) };
+  const shape = { controlToken: !!String(process.env.ABLY_CONTROL_TOKEN || '').trim(), looksLikeAblyKey: /^[\w-]+\.[\w-]+:[^\s]+$/.test(key), appId: key.split('.')[0].slice(0, 12) };
   if (!hasRedis) return res.status(200).json({ ok: false, step: 'redis', shape, limits: LIMITS });
   try {
     const now = Date.now(), month = jstDate().slice(0, 7);
