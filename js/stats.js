@@ -22,7 +22,7 @@
     const ray = new THREE.Raycaster(), center = new THREE.Vector2(0, 0), counted = new Set();
     let still = 0, last = A.cam.position.clone(), lastYaw = 0;
     setInterval(() => {
-      if (document.hidden || counted.size >= 15) return;
+      if (document.hidden || counted.size >= 8) return;
       const p = A.cam.position, yaw = A.cam.rotation.y;
       if (p.distanceTo(last) < 0.25 && Math.abs(yaw - lastYaw) < 0.6) still++; else { still = 0; last.copy(p); lastYaw = yaw; }
       if (still < 6) return;
@@ -41,7 +41,7 @@
       fetch(API).then(r => r.json()).then(s => {
         const max = Math.max(1, ...s.shelves.map(x => x.count));
         const rowsHtml = s.shelves.length ? s.shelves.map((x, i) => `<li><span class="no">${i + 1}</span><span class="tt"><b>${A.esc(x.genre)}の棚</b><span style="display:block;height:6px;margin-top:6px;border-radius:3px;background:#c9a878;width:${Math.round(x.count / max * 100)}%"></span><span>${x.count}回 立ち止まられました</span></span><span class="acts">${A.spots[x.genre] ? `<button class="sbtn" data-go="${A.esc(x.genre)}">棚へ行く</button>` : ''}</span></li>`).join('') : '<li><span class="tt">まだ集計がありません。棚の前でゆっくり本を眺めてみてください。</span></li>';
-        A.openModal(`<h3>今日のお店</h3><p class="lead">${A.esc(s.date.replace(/^(\d+)-(\d+)-(\d+)$/, (m, y, mo, d) => `${+mo}月${+d}日`))}の来店 <b style="font-size:26px;color:var(--ink)">${s.visitors}</b> 人</p><h3 style="font-size:20px;margin-top:18px">よく立ち止まられている棚</h3><ul class="res">${rowsHtml}</ul><p class="disc">来店はブラウザごとに1日1回、棚は6秒以上立ち止まって眺めたときに数えています。名前や位置は記録していません。1分ごとに更新されます。</p>`);
+        A.openModal(`<h3>今日のお店</h3><p class="lead">${A.esc(s.date.replace(/^(\d+)-(\d+)-(\d+)$/, (m, y, mo, d) => `${+mo}月${+d}日`))}の来店 <b style="font-size:26px;color:var(--ink)">${s.visitors}</b> 人</p><h3 style="font-size:20px;margin-top:18px">よく立ち止まられている棚</h3><ul class="res">${rowsHtml}</ul><p class="disc">来店はブラウザごとに1日1回、棚は6秒以上立ち止まって眺めたときに数えています。名前や位置は記録していません。5分ごとに更新されます。</p>`);
       }).catch(() => A.openModal('<h3>今日のお店</h3><p class="lead">いまは集計を読み込めませんでした。</p>'));
     });
   }
