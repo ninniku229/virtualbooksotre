@@ -7,4 +7,5 @@
 - ランキングは「店主おすすめ」表記。売上順位に見える文言にしない。全Amazonリンクに `rel="sponsored"` と開示文を保つ。
 - 試し読み・気分診断・POPは `js/extras.js`（`app.js` の `window.KOMOREBI` フック経由）。データは `data/pop.js` / `data/mood.js` / `data/tachiyomi-list.js`。`data/tachiyomi.js` は Actions（update-tachiyomi.yml）が青空文庫から自動生成するので手で直さない。試し読み本文は著作権の切れた青空文庫作品だけにする。
 - ほかのお客さんの表示は `js/visitors.js`（`window.SHOP3D` フック経由、Ably）。鍵は Vercel の環境変数 `ABLY_API_KEY` だけに置き、ブラウザには `api/visitors-token.js` の短時間トークンだけを渡す。送るのは位置と向きのみ（名前・チャット・保存なし）。設定手順は `SETUP-visitors.md`。
+- 季節の棚 `js/season.js`（`data/events.js`、`?season=MM-DD` で確認）、BGM・環境音 `js/sound.js`（Web Audioで生成。録音素材は使わない）、SNSシェア `js/share.js`（`?book=タイトル` で本を開く）。どれも `window.KOMOREBI` フック経由。
 - オーナーは日本語話者で非エンジニア寄り。変更内容は日本語で短く説明する。

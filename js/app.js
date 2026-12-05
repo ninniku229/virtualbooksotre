@@ -859,7 +859,7 @@ function loop(now) {
 // ---- 追加機能（js/extras.js）とのつなぎ ----
 // extras.js は KOMOREBI.ready(api => …) で店内に物を置いたり、書店員の会話や本のパネルにボタンを足したりできます
 const EXT = window.KOMOREBI = {ready: f => EXT.started ? f(API) : EXT.inits.push(f), started: false, inits: [], talkButtons: [], panelHooks: []};
-const API = EXT.api = {THREE, scene, cam, ALL, RANKING, GN, spots, feats, props, FH, put, box, canvas, tex, M, oak, oakD, block, prop, sign, coverCanvas, openPanel, openModal, closeModal, goShelf, esc, DISC, amazonUrl, kindleSearch, $};
+const API = EXT.api = {THREE, renderer, scene, cam, blocks, ALL, RANKING, GN, spots, feats, props, FH, put, box, canvas, tex, M, oak, oakD, block, prop, sign, coverCanvas, openPanel, openModal, closeModal, goShelf, esc, DISC, amazonUrl, kindleSearch, $};
 
 // 別ファイルの機能（js/visitors.js など）がお店の3D空間に入れるようにする窓口
 const SHOP3D = window.SHOP3D = {scene, cam, FH, onFrame: [], get ground() { return gy; }, get yaw() { return yaw; }};
