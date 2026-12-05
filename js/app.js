@@ -16,7 +16,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 const ANI = renderer.capabilities.getMaxAnisotropy();
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xf1ebe1);
-scene.fog = new THREE.Fog(0xf1ebe1, 22, 50);
+scene.fog = new THREE.Fog(0xf1ebe1, 24, 58);
 const cam = new THREE.PerspectiveCamera(66, 1, 0.05, 80);
 cam.rotation.order = 'YXZ';
 let yaw = 0, pitch = 0.08, gy = 0;
@@ -35,47 +35,147 @@ function vText(g, s, x, y, size, maxH) { const step = Math.min(size * 1.08, maxH
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 // ---- 建物 ----
+// 店は4つの区画でできています（xは東が+、zは南が+。入口は南）。
+//   メインホール  x -10〜10,  z -14〜14 … 吹き抜け・大木・ラウンジ・カフェ（2階建て）
+//   西の書庫      x -26〜-10, z -14〜14 … 書架が路地のように入り組む。2階に回廊と、ホール2階へ渡る橋
+//   北の小部屋    x -10〜10,  z -30〜-14 … 小さな部屋が扉でつながる。いちばん奥に「星の小部屋」
+//   隠し書斎      x -22〜-12, z -21〜-14 … 書庫の北の壁の「本棚の扉」の奥
 const blocks = [], occluders = [];
 const block = (x0, x1, z0, z1, lv) => blocks.push([x0, x1, z0, z1, lv]);
 const planks = canvas(512, 512, (g, w, h) => { for (let i = 0; i < 8; i++) { g.fillStyle = `hsl(${30 + (i * 3) % 6},${42 + (i * 7) % 10}%,${64 + (i * 13) % 7}%)`; g.fillRect(0, i * 64, w, 64); g.fillStyle = 'rgba(90,60,30,.18)'; g.fillRect(0, i * 64, w, 2); g.fillRect(((i * 197) % 400) + 50, i * 64, 2, 64); } });
-function floorPlane(x0, x1, z0, z1, y) { const w = x1 - x0, d = z1 - z0; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({map: tex(planks, w / 4, d / 4)})); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); scene.add(m); return m; }
+function floorPlane(x0, x1, z0, z1, y, tint) { const w = x1 - x0, d = z1 - z0; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({map: tex(planks, w / 4, d / 4), color: tint || 0xffffff})); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); scene.add(m); return m; }
 const SLABS = [[-X, X, -Z, -6], [-X, X, 6, Z], [-X, -4, -6, 6], [4, 5.6, -6, 6], [8, X, -6, 6], [5.6, 8, -6, -3]];
+// 歩ける床 [x0, x1, z0, z1, 高さ]
+const FLOORS = [
+  [-X, X, -Z, Z, 0], [-26, -X, -Z, Z, 0], [-X, X, -30, -Z, 0], [-22, -12, -21, -Z, 0],
+  ...SLABS.map(r => [...r, FH]),
+  [-26, -22, -Z, 3, FH],     // 書庫の2階回廊
+  [-22, -X, -1, 1, FH],      // 回廊とホール2階をつなぐ橋
+];
+// 階段 [x0, x1, z0, z1, 下端のz, 上端のz]
+const RAMPS = [[5.6, 8, -3, 6, 6, -3], [-26, -23.6, 3, 12, 12, 3]];
 const inRect = (x, z, r) => x >= r[0] && x <= r[1] && z >= r[2] && z <= r[3];
-const on2F = (x, z) => SLABS.some(r => inRect(x, z, r));
-const inStair = (x, z) => x > 5.6 && x < 8 && z > -3 && z < 6;
-const stairH = z => Math.max(0, Math.min(FH, FH * (6 - z) / 9));
-function groundAt(x, z, y) { if (x < -9.5 || x > 9.5 || z < -13.5 || z > 13.5) return null; if (inStair(x, z)) return stairH(z); if (y > 2.2) return on2F(x, z) ? FH : null; return 0; }
+const onFloor = (x, z, y) => FLOORS.some(f => f[4] === y && inRect(x, z, f));
+const inStair = (x, z) => RAMPS.some(r => inRect(x, z, r));
+function groundAt(x, z, y) {
+  for (const r of RAMPS) if (inRect(x, z, r)) return Math.max(0, Math.min(FH, FH * (r[4] - z) / (r[4] - r[5])));
+  let best = null;
+  for (const f of FLOORS) if (inRect(x, z, f) && f[4] <= y + 2.2 && (best === null || f[4] > best)) best = f[4];
+  return best;
+}
+
+const wallM = M(0xf3ede3), DOOR = 2.7;
+const segBlock = (axis, c, a, b, lv) => { if (b - a < 0.01) return; if (axis === 'x') block(c - 0.06, c + 0.06, a, b, lv); else block(a, b, c - 0.06, c + 0.06, lv); };
+function doorTrim(axis, c, a, b, hi, y0) {
+  const P = (m, w, y, h) => axis === 'x' ? put(scene, box(0.16, h, w), oak, c, y, m) : put(scene, box(w, h, 0.16), oak, m, y, c);
+  P(a - 0.05, 0.1, y0 + hi / 2, hi); P(b + 0.05, 0.1, y0 + hi / 2, hi); P((a + b) / 2, b - a + 0.2, y0 + hi + 0.06, 0.12);
+}
+// 壁。axis 'x' は x=c に沿って z が a〜b、'z' は z=c に沿って x が a〜b。ops は開口部 [a, b, 下, 上]
+function wallLine(axis, c, a, b, y0, y1, ops = [], mat = wallM, opt = {}) {
+  const t = opt.t || 0.06, sorted = [...ops].sort((p, q) => p[0] - q[0]);
+  const piece = (pa, pb, ya, yb) => { if (pb - pa < 0.01 || yb - ya < 0.01) return; const m = (pa + pb) / 2, L = pb - pa, h = yb - ya;
+    const o = axis === 'x' ? put(scene, box(t, h, L), mat, c, (ya + yb) / 2, m) : put(scene, box(L, h, t), mat, m, (ya + yb) / 2, c); if (!opt.noOcc) occluders.push(o); };
+  let p = a;
+  for (const [oa, ob, lo, hi] of sorted) { piece(p, oa, y0, y1); piece(oa, ob, y0, Math.max(y0, lo)); piece(oa, ob, Math.min(y1, hi), y1); if (opt.trim && lo <= y0 + 0.01) doorTrim(axis, c, oa, ob, hi - y0, y0); p = ob; }
+  piece(p, b, y0, y1);
+  if (opt.noBlock) return;
+  for (const [L, lv] of [[0, 0], [FH, 1]]) {
+    if (y0 > L + 0.1 || y1 < L + 1.9) continue;
+    let q = a;
+    for (const [oa, ob, lo, hi] of sorted) if (lo <= L + 0.1 && hi >= L + 1.9) { segBlock(axis, c, q, oa, lv); q = ob; }
+    segBlock(axis, c, q, b, lv);
+  }
+}
+const winC = canvas(512, 576, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#bcdcec'); gr.addColorStop(.7, '#e6f0ee'); gr.addColorStop(1, '#f4efe2'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(110,150,90,.55)'; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(i * 64 + 20, h - 40 + (i % 3) * 10, 60 + (i % 4) * 14, 0, 7); g.fill(); } g.fillStyle = '#9c7a56'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10); g.fillRect(0, 0, 10, h); g.fillRect(w / 2 - 5, 0, 10, h); });
+// 窓の壁（ry はこちら向きの回転）。歩いて抜けられないよう、両方の階に当たり判定も置く
+function winWall(axis, c, a, b, y0, y1, ry, rx, rY, lvs = [0, 1]) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a, y1 - y0), new THREE.MeshBasicMaterial({map: tex(winC, rx, rY)}));
+  if (axis === 'x') m.position.set(c, (y0 + y1) / 2, (a + b) / 2); else m.position.set((a + b) / 2, (y0 + y1) / 2, c);
+  m.rotation.y = ry; scene.add(m); occluders.push(m); lvs.forEach(lv => segBlock(axis, c, a, b, lv));
+}
+const slats = canvas(256, 256, (g, w, h) => { g.fillStyle = '#e9dcc6'; g.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) { g.fillStyle = `hsl(32,40%,${70 + (i % 3) * 3}%)`; g.fillRect(i * 32 + 4, 0, 22, h); } });
+function ceilPlane(x0, x1, z0, z1, y, mat) { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat || new THREE.MeshLambertMaterial({map: tex(slats, (x1 - x0) / 2, 1)})); m.rotation.x = Math.PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); scene.add(m); return m; }
+function rail(x0, x1, z0, z1, y = FH) { const w = Math.max(0.04, x1 - x0), d = Math.max(0.04, z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; put(scene, new THREE.BoxGeometry(w, 1.0, d), glass, cx, y + 0.5, cz); put(scene, new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04), oakD, cx, y + 1.02, cz); }
+function stairs(x, w, zb, zt) { // zb(下端)から zt(上端)へ上る階段
+  const n = 18, run = (zb - zt) / n, s = Math.sign(zb - zt);
+  for (let i = 0; i < n; i++) put(scene, box(w, 0.06, Math.abs(run)), oak, x, (i + 1) * FH / n - 0.03, zb - (i + 0.5) * run);
+  const L = Math.hypot(zb - zt, FH), ang = Math.atan2(FH, Math.abs(zb - zt)) * s;
+  [x - w / 2 + 0.02, x + w / 2 - 0.02].forEach(xx => { const st = put(scene, new THREE.BoxGeometry(0.06, 0.32, L), oakD, xx, FH / 2 - 0.1, (zb + zt) / 2); st.rotation.x = ang; const g = put(scene, new THREE.BoxGeometry(0.02, 0.9, L), glass, xx, FH / 2 + 0.5, (zb + zt) / 2); g.rotation.x = ang; const r = put(scene, new THREE.BoxGeometry(0.06, 0.06, L), oakD, xx, FH / 2 + 0.97, (zb + zt) / 2); r.rotation.x = ang; });
+}
+const globe = new THREE.MeshBasicMaterial({color: 0xfff3dc}), globeG = new THREE.SphereGeometry(0.26, 18, 12);
+function pendant(x, y, z, top, s = 1) { const m = put(scene, globeG, globe, x, y, z); m.scale.setScalar(s); put(scene, new THREE.CylinderGeometry(0.008, 0.008, top - y), dark, x, (top + y) / 2, z); }
+const dl = new THREE.MeshBasicMaterial({color: 0xfff6e2}), dg = new THREE.CircleGeometry(0.12, 16);
+function downlight(x, y, z) { const d = new THREE.Mesh(dg, dl); d.rotation.x = Math.PI / 2; d.position.set(x, y, z); scene.add(d); }
+// 部屋の壁の内側に貼る色付きの内張り（当たり判定なし）
+function liner(x0, x1, z0, z1, h, mat, doors = {}) {
+  const o = 0.05, opt = {t: 0.02, noBlock: true, noOcc: true}, D = k => (doors[k] || []).map(([a, b]) => [a, b, 0, DOOR]);
+  wallLine('z', z0 + o, x0, x1, 0, h, D('N'), mat, opt); wallLine('z', z1 - o, x0, x1, 0, h, D('S'), mat, opt);
+  wallLine('x', x0 + o, z0, z1, 0, h, D('W'), mat, opt); wallLine('x', x1 - o, z0, z1, 0, h, D('E'), mat, opt);
+}
+// 出入口の位置（棚を置かない場所にも使う）
+const DOORS = {
+  hallW: [[-11.55, -9.95], [-0.45, 1.15], [6.95, 8.55]],  // ホール西の壁 → 書庫（z）
+  hallN: [[-1.7, -0.1], [5.7, 7.3]],                      // ホール北の壁 → 小部屋（x）
+  bridge: [-1.1, 1.1],                                    // ホール2階 → 橋（z）
+  secret: [-18.32, -16.48],                               // 書庫の北の壁の本棚の扉（x）
+  nA: [-20.5, -18.9], nB: [-27.5, -25.9],                 // x=-3.33 の壁（z）
+  nC: [-17.35, -15.65], nD: [-25, -23.3],                 // x=3.33 の壁（z）
+  nE: [-8, -6.3],                                         // z=-22 の壁（x）
+};
+let secretBlk = null;
+const NW = 4.4; // 北の小部屋の天井の高さ
 
 function building() {
-  floorPlane(-X, X, -Z, Z, 0);
-  SLABS.forEach(r => { floorPlane(r[0], r[1], r[2], r[3], FH); const w = r[1] - r[0], d = r[3] - r[2]; const s = put(scene, new THREE.BoxGeometry(w, 0.28, d), slabM, (r[0] + r[1]) / 2, FH - 0.15, (r[2] + r[3]) / 2); occluders.push(s); });
-  const win = canvas(512, 576, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#bcdcec'); gr.addColorStop(.7, '#e6f0ee'); gr.addColorStop(1, '#f4efe2'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(110,150,90,.55)'; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(i * 64 + 20, h - 40 + (i % 3) * 10, 60 + (i % 4) * 14, 0, 7); g.fill(); } g.fillStyle = '#9c7a56'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10); g.fillRect(0, 0, 10, h); g.fillRect(w / 2 - 5, 0, 10, h); });
-  const wallM = M(0xf3ede3);
-  const wall = (w, h, x, y, z, ry, mat) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); occluders.push(m); };
-  wall(2 * Z, CEIL, -X, CEIL / 2, 0, Math.PI / 2, wallM);
-  wall(2 * X, CEIL, 0, CEIL / 2, -Z, 0, wallM);
-  wall(2 * Z, CEIL, X, CEIL / 2, 0, -Math.PI / 2, new THREE.MeshBasicMaterial({map: tex(win, 7, 2)}));
-  wall(2 * X, CEIL, 0, CEIL / 2, Z, Math.PI, new THREE.MeshBasicMaterial({map: tex(win, 5, 2)}));
-  const slats = canvas(256, 256, (g, w, h) => { g.fillStyle = '#e9dcc6'; g.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) { g.fillStyle = `hsl(32,40%,${70 + (i % 3) * 3}%)`; g.fillRect(i * 32 + 4, 0, 22, h); } });
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(2 * X, 2 * Z), new THREE.MeshLambertMaterial({map: tex(slats, 10, 1)})); ceil.rotation.x = Math.PI / 2; ceil.position.y = CEIL; scene.add(ceil);
-  // ダウンライト（1F天井）
-  const dl = new THREE.MeshBasicMaterial({color: 0xfff6e2}), dg = new THREE.CircleGeometry(0.12, 16);
-  for (let x = -8; x <= 8; x += 4) for (let z = -12; z <= 12; z += 4) if (on2F(x, z) && !inStair(x, z)) { const d = new THREE.Mesh(dg, dl); d.rotation.x = Math.PI / 2; d.position.set(x, FH - 0.3, z); scene.add(d); }
+  floorPlane(-X, X, -Z, Z, 0); floorPlane(-26, -X, -Z, Z, 0, 0xf4ece0); floorPlane(-22, -12, -21, -Z, 0, 0xc9a07a);
+  FLOORS.filter(f => f[4] === FH).forEach(r => { floorPlane(r[0], r[1], r[2], r[3], FH); const w = r[1] - r[0], d = r[3] - r[2]; const s = put(scene, new THREE.BoxGeometry(w, 0.28, d), slabM, (r[0] + r[1]) / 2, FH - 0.15, (r[2] + r[3]) / 2); occluders.push(s); });
+  const op = (list, lo = 0, hi = DOOR) => list.map(([a, b]) => [a, b, lo, hi]);
+  // メインホール: 東と南は大きな窓、西と北は奥の区画への出入口つきの壁
+  winWall('x', X, -Z, Z, 0, CEIL, -Math.PI / 2, 7, 2);
+  winWall('z', Z, -X, X, 0, CEIL, Math.PI, 5, 2);
+  wallLine('x', -X - 0.03, -Z, Z, 0, FH, op(DOORS.hallW), wallM, {trim: true});
+  wallLine('x', -X - 0.03, -Z, Z, FH, CEIL, [[...DOORS.bridge, FH, FH + 2.6]]);
+  wallLine('z', -Z - 0.03, -X, X, 0, FH, op(DOORS.hallN), wallM, {trim: true});
+  wallLine('z', -Z - 0.03, -X, X, FH, CEIL);
+  ceilPlane(-X, X, -Z, Z, CEIL);
+  // 西の書庫: 西の上半分と南は窓、北の壁に本棚の扉
+  wallLine('x', -26, -Z, Z, 0, FH); winWall('x', -26, -Z, Z, FH, CEIL, Math.PI / 2, 7, 1, [1]);
+  winWall('z', Z, -26, -X, 0, CEIL, Math.PI, 4, 2);
+  wallLine('z', -Z - 0.03, -26, -X, 0, FH, [[...DOORS.secret, 0, 2.25]]); wallLine('z', -Z - 0.03, -26, -X, FH, CEIL);
+  segBlock('z', -Z - 0.03, DOORS.secret[0], DOORS.secret[1], 0); secretBlk = blocks[blocks.length - 1]; // 扉が開くまでは通れない
+  ceilPlane(-26, -X, -Z, Z, CEIL);
+  // 北の小部屋: 天井の低い小部屋が扉でつながる
+  wallLine('x', -X, -30, -Z, 0, NW); wallLine('x', X, -30, -Z, 0, NW);
+  wallLine('z', -30, -3.33, X, 0, NW); winWall('z', -30, -X, -3.33, 0, NW, 0, 2, 1, [0]);
+  wallLine('x', -3.33, -30, -Z, 0, NW, op([DOORS.nA, DOORS.nB]), wallM, {trim: true});
+  wallLine('x', 3.33, -30, -Z, 0, NW, op([DOORS.nC, DOORS.nD]), wallM, {trim: true});
+  wallLine('z', -22, -X, X, 0, NW, op([DOORS.nE]), wallM, {trim: true});
+  ceilPlane(-X, X, -30, -Z, NW);
+  // 隠し書斎
+  const green = M(0x55704f);
+  wallLine('x', -22, -21, -Z, 0, 3.2, [], green); wallLine('x', -12, -21, -Z, 0, 3.2, [], green); wallLine('z', -21, -22, -12, 0, 3.2, [], green);
+  wallLine('z', -Z - 0.09, -22, -12, 0, 3.2, [[...DOORS.secret, 0, 2.25]], green, {t: 0.02, noBlock: true, noOcc: true});
+  ceilPlane(-22, -12, -21, -Z, 3.2, M(0x7a5a40));
+  // ダウンライト（ホール1F天井・回廊の下・小部屋）
+  for (let x = -8; x <= 8; x += 4) for (let z = -12; z <= 12; z += 4) if (onFloor(x, z, FH) && !inStair(x, z)) downlight(x, FH - 0.3, z);
+  for (let z = -12; z <= 2; z += 4) downlight(-24, FH - 0.3, z);
+  for (const x of [-6.7, 0, 6.7]) for (const z of [-18, -26]) downlight(x, NW - 0.01, z);
   // 照明
   scene.add(new THREE.HemisphereLight(0xfff8ee, 0xc8ab88, 0.95));
   const sun = new THREE.DirectionalLight(0xfff0d8, 0.45); sun.position.set(10, 12, 6); scene.add(sun);
-  [[0, 6.6, 0], [-6, 3, -6], [-6, 7.5, 9]].forEach(p => { const L = new THREE.PointLight(0xffe2b8, 0.5, 16, 1.5); L.position.set(...p); scene.add(L); });
+  [[0, 6.6, 0], [-6, 3, -6], [-6, 7.5, 9], [-18, 7, 0], [0, 3.6, -22]].forEach(p => { const L = new THREE.PointLight(0xffe2b8, 0.5, 18, 1.5); L.position.set(...p); scene.add(L); });
+  const lamp = new THREE.PointLight(0xffc880, 0.7, 9, 1.5); lamp.position.set(-17, 2.6, -17.5); scene.add(lamp);
   // 吹き抜けのペンダント
-  const globe = new THREE.MeshBasicMaterial({color: 0xfff3dc}), gg = new THREE.SphereGeometry(0.26, 18, 12);
-  [[-2, 6.8, -3], [2, 7.3, -2], [-1.5, 7.6, 2.5], [2.2, 6.9, 3.4], [0, 6.4, 0]].forEach(([x, y, z]) => { put(scene, gg, globe, x, y, z); put(scene, new THREE.CylinderGeometry(0.008, 0.008, CEIL - y), dark, x, (CEIL + y) / 2, z); });
-  // 吹き抜けの手すり（2F）
-  const rail = (x0, x1, z0, z1) => { const w = Math.max(0.04, x1 - x0), d = Math.max(0.04, z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; put(scene, new THREE.BoxGeometry(w, 1.0, d), glass, cx, FH + 0.5, cz); put(scene, new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04), oakD, cx, FH + 1.02, cz); };
+  [[-2, 6.8, -3], [2, 7.3, -2], [-1.5, 7.6, 2.5], [2.2, 6.9, 3.4], [0, 6.4, 0]].forEach(([x, y, z]) => pendant(x, y, z, CEIL));
+  // 書庫の路地の上のペンダント
+  for (const x of [-11.5, -14.4, -17.4, -20.25]) for (const z of [-9, -3, 5, 11]) pendant(x, 6.2 + ((x * 3 + z) % 3 + 3) % 3 * 0.35, z, CEIL, 0.8);
+  // 吹き抜け・回廊・橋の手すり
   rail(-4, 4, -6, -6); rail(-4, 4, 6, 6); rail(-4, -4, -6, 6); rail(4, 4, -6, 6);
   rail(5.6, 5.6, -3, 6); rail(8, 8, -3, 6); rail(5.6, 8, 6, 6);
-  // 階段
-  for (let i = 0; i < 18; i++) put(scene, box(2.4, 0.06, 0.5), oak, 6.8, (i + 1) * 0.25 - 0.03, 6 - (i + 0.5) * 0.5);
-  const L = Math.hypot(9, FH), ang = Math.atan2(FH, 9);
-  [5.62, 7.98].forEach(x => { const s = put(scene, new THREE.BoxGeometry(0.06, 0.32, L), oakD, x, FH / 2 - 0.1, 1.5); s.rotation.x = ang; const g = put(scene, new THREE.BoxGeometry(0.02, 0.9, L), glass, x, FH / 2 + 0.5, 1.5); g.rotation.x = ang; const r = put(scene, new THREE.BoxGeometry(0.06, 0.06, L), oakD, x, FH / 2 + 0.97, 1.5); r.rotation.x = ang; });
+  rail(-22, -22, -Z, -1); rail(-22, -22, 1, 3); rail(-23.6, -22, 3, 3);
+  rail(-22, -X, -1, -1); rail(-22, -X, 1, 1);
+  // 階段（ホールの右側と、書庫の西の奥）
+  stairs(6.8, 2.4, 6, -3);
+  stairs(-24.8, 2.4, 12, 3); // 登り口の前に2mの余裕をとる
 }
 
 // ---- 本棚 ----
@@ -110,22 +210,59 @@ const signCache = {};
 function signMat(text) { return signCache[text] || (signCache[text] = new THREE.MeshLambertMaterial({map: tex(canvas(512, 80, (g, w, h) => { g.fillStyle = '#f7f1e6'; g.fillRect(0, 0, w, h); g.fillStyle = '#2b2118'; g.font = '700 46px "Shippori Mincho",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 2); }))})); }
 const spots = {}, rows = [], rowGeo = new THREE.PlaneGeometry(PW, PH), signGeo = new THREE.PlaneGeometry(1.1, 0.17);
 function shelf(x, y, z, rot, gi, sd, tall) {
-  const W = 1.8, D = 0.4, H = tall ? 4.0 : 1.35, n = tall ? 8 : 3, base = 0.1, top = tall ? 3.75 : 1.32, rh = (top - base) / n, g = new THREE.Group();
+  // tall: true=天井近くまでの高い書架 / 'mid'=腰より高い中くらいの書架 / false=低い平台書架
+  gi = ((gi % GN.length) + GN.length) % GN.length;
+  const MID = tall === 'mid', W = 1.8, D = 0.4, H = MID ? 2.2 : tall ? 4.0 : 1.35, n = MID ? 4 : tall ? 8 : 3, base = 0.1, top = MID ? 1.95 : tall ? 3.75 : 1.32, rh = (top - base) / n, g = new THREE.Group();
   put(g, box(W, H, 0.03), oakD, 0, H / 2, -D / 2 + 0.015);
   [-1, 1].forEach(s => put(g, box(0.05, H, D), oak, s * (W / 2 - 0.025), H / 2, 0));
   for (let i = 0; i <= n; i++) put(g, box(W, 0.035, D), oak, 0, base + i * rh, 0);
   put(g, box(W, base, D), oakD, 0, base / 2, 0);
-  if (tall) { put(g, box(W, 0.25, D), oak, 0, H - 0.125, 0); put(g, signGeo, signMat(GN[gi]), 0, H - 0.125, D / 2 + 0.003); }
+  if (tall) { put(g, box(W, H - top, D), oak, 0, (H + top) / 2, 0); put(g, signGeo, signMat(GN[gi]), 0, (H + top) / 2, D / 2 + 0.003); }
   else { const s = put(g, signGeo, signMat(GN[gi]), 0, H + 0.1, D / 2 - 0.06); s.scale.set(0.8, 0.8, 1); }
   for (let i = 0; i < n; i++) {
-    const rt = rowTex(gi, (sd + i) % 4), y0 = base + i * rh + 0.0175;
+    const y0 = base + i * rh + 0.0175;
+    // 本は目の高さの段（下から3〜5段目）だけ。それ以外の段は飾り
+    if (y0 < 0.9 || y0 > 2.3) { decor(g, y0, rh - 0.06, (Math.abs(Math.round(x * 131 + z * 71 + y * 7)) * 31 + i * 977 + gi * 13 + sd) % 99991 + 1); continue; }
+    const rt = rowTex(gi, (sd + i) % 4);
     const r = put(g, rowGeo, rt.m, 0, y0 + PH / 2, D / 2 - 0.03); r.userData.segs = rt.segs; rows.push(r);
     put(g, box(PW, 0.24, 0.26), pageM, 0, y0 + 0.12, D / 2 - 0.17);
   }
   g.position.set(x, y, z); g.rotation.y = rot; scene.add(g);
   const side = Math.abs(Math.sin(rot)) > 0.5, hx = side ? D / 2 : W / 2, hz = side ? W / 2 : D / 2;
   block(x - hx, x + hx, z - hz, z + hz, y > 2 ? 1 : 0);
-  if (tall && y === 0 && !spots[GN[gi]]) spots[GN[gi]] = {x, y, z, rot};
+  if (tall === true && y === 0 && !spots[GN[gi]]) spots[GN[gi]] = {x, y, z, rot};
+  return g;
+}
+// 壁に沿って書架を並べる。axis 'x' は x=c 上で z が a〜b、'z' は z=c 上で x が a〜b。skip の区間（扉など）は空ける
+function shelfRun(axis, c, a, b, y, rot, gi, tall, skip = [], sd = 0) {
+  const n = Math.floor((b - a + 0.05) / 1.85), pad = (b - a - n * 1.85) / 2;
+  for (let i = 0; i < n; i++) {
+    const t = a + pad + 1.85 * (i + 0.5);
+    if (skip.some(([p, q]) => t + 0.92 > p && t - 0.92 < q)) continue;
+    if (axis === 'x') shelf(c, y, t, rot, gi + Math.floor(i / 2), sd + i, tall); else shelf(t, y, c, rot, gi + Math.floor(i / 2), sd + i, tall);
+  }
+}
+
+// ---- 棚の飾り（本を置かない段に並べる） ----
+const DECO = {pot: M(0xece6da), clay: M(0xc27a52), glazeB: M(0x46657e), glazeG: M(0x7c9a78), glazeY: M(0xe0c27a), basket: M(0xb08a5a), frame: M(0x5a4636), pic: [M(0xd8c7a0), M(0x9fb7c0), M(0xd3a99a), M(0xa9bf96)], bk: [M(0x7a2e2a), M(0x2f4a6b), M(0xe8e2d4), M(0x3d5a3a), M(0xc9b48a), M(0x5a4a3a)]};
+const dGeo = {jar: new THREE.CylinderGeometry(1, 0.78, 1, 10), ball: new THREE.SphereGeometry(1, 8, 6)};
+const q2 = v => Math.round(v * 50) / 50; // 寸法をそろえて形の使い回しを増やす
+function decor(g, y0, h, k) {
+  const r = n => { k = (k * 16807) % 2147483647; return (k % 10000) / 10000 * n; }, z = 0.0;
+  const jar = (x, rad, hh, mat) => { hh = Math.min(hh, h); const m = put(g, dGeo.jar, mat, x, y0 + hh / 2, z); m.scale.set(rad, hh, rad); };
+  const ball = (x, y, rad, mat, sy = 1) => { const m = put(g, dGeo.ball, mat, x, y, z); m.scale.set(rad, rad * sy, rad); };
+  const glaze = () => [DECO.pot, DECO.glazeB, DECO.glazeG, DECO.glazeY, DECO.clay][Math.floor(r(5))];
+  const frame = (x, w, hh) => { hh = Math.min(hh, h); const f = put(g, box(q2(w), q2(hh), 0.02), DECO.frame, x, y0 + hh / 2, -0.1); f.rotation.x = -0.12; const p = put(g, box(q2(w * 0.78), q2(hh * 0.74), 0.01), DECO.pic[Math.floor(r(4))], x, y0 + hh / 2, -0.088); p.rotation.x = -0.12; };
+  const stack = (x, n) => { let yy = y0; for (let j = 0; j < n; j++) { const th = q2(0.03 + r(0.03)); put(g, box(q2(0.26 + r(0.1)), th, 0.2), DECO.bk[Math.floor(r(6))], x + r(0.04) - 0.02, yy + th / 2, z); yy += th; } return yy; };
+  const upright = (x0, n) => { let x = x0; for (let j = 0; j < n; j++) { const w = q2(0.03 + r(0.02)), hh = Math.min(h, q2(0.24 + r(0.1))); put(g, box(w, hh, 0.18), DECO.bk[Math.floor(r(6))], x, y0 + hh / 2, z); x += w + 0.004; } };
+  const plant = (x, s) => { jar(x, 0.08 * s, 0.13 * s, glaze()); [[0, 0.24, 0.1], [0.06, 0.29, 0.07], [-0.06, 0.27, 0.075]].forEach(([dx, dy, rr], i) => ball(x + dx * s, y0 + Math.min(dy * s, h - rr * s), rr * s, i ? leaf2 : leaf)); };
+  switch (Math.floor(r(5))) {
+    case 0: plant(-0.12 + r(0.24), 1); jar(-0.58, 0.05, 0.22, glaze()); jar(0.55, 0.06, 0.16, glaze()); break;
+    case 1: { const top = stack(-0.42, 2 + Math.floor(r(3))), vh = Math.max(0.04, Math.min(0.14, y0 + h - top)); const v = put(g, dGeo.jar, glaze(), -0.42, top + vh / 2, z); v.scale.set(0.04, vh, 0.04); frame(0.3, 0.3, 0.34); break; }
+    case 2: jar(-0.45, 0.09, 0.24, glaze()); jar(-0.1, 0.06, 0.32, glaze()); jar(0.22, 0.1, 0.16, glaze()); ball(0.56, y0 + 0.07, 0.07, glaze()); break;
+    case 3: put(g, box(0.5, q2(Math.min(0.24, h)), 0.3), DECO.basket, -0.38, y0 + Math.min(0.24, h) / 2, z); put(g, box(0.44, q2(Math.min(0.2, h)), 0.3), DECO.basket, 0.34, y0 + Math.min(0.2, h) / 2, z); break;
+    default: upright(-0.7, 6 + Math.floor(r(4))); put(g, box(0.02, 0.16, 0.14), dark, -0.2, y0 + 0.08, z); jar(0.25, 0.03, 0.12, DECO.frame); ball(0.25, y0 + 0.12 + 0.09, 0.09, glaze()); plant(0.6, 0.7);
+  }
 }
 
 // ---- 家具 ----
@@ -143,13 +280,39 @@ function displayTable(x, y, z, w, d, picks) {
 }
 function tree(x, z) { put(scene, new THREE.CylinderGeometry(0.18, 0.3, 6.5, 12), M(0x8a6a4a), x, 3.25, z); put(scene, new THREE.CylinderGeometry(0.9, 0.8, 0.5, 24), oakD, x, 0.25, z); [[0, 6.6, 0, 1.6], [1, 5.9, .4, 1.2], [-1, 6.0, -.3, 1.25], [.2, 7.4, -.6, 1.1], [-.3, 5.4, .9, 1.0]].forEach(([dx, dy, dz, r], i) => put(scene, new THREE.SphereGeometry(r, 16, 12), i % 2 ? leaf2 : leaf, x + dx, dy, z + dz)); block(x - .9, x + .9, z - .9, z + .9, 0); }
 
+function sign(text, x, y, z, rot, s = 1, both = false) { const m = put(scene, signGeo, signMat(text), x, y, z); m.rotation.y = rot; m.scale.set(s, s, 1); if (both) sign(text, x - Math.sin(rot) * 0.01, y, z - Math.cos(rot) * 0.01, rot + Math.PI, s); return m; }
+function rug(x, z, w, d, col, round) {
+  const c = canvas(256, 256, (g, W, H) => { g.fillStyle = col; if (round) { g.beginPath(); g.arc(W / 2, H / 2, W / 2 - 2, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 6; g.beginPath(); g.arc(W / 2, H / 2, W / 2 - 22, 0, 7); g.stroke(); } else { g.fillRect(0, 0, W, H); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 6; g.strokeRect(16, 16, W - 32, H - 32); } });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({map: tex(c), transparent: !!round, alphaTest: round ? 0.5 : 0, polygonOffset: true, polygonOffsetFactor: -2}));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, 0.012, z); scene.add(m);
+}
+function floorLamp(x, y, z) { put(scene, new THREE.CylinderGeometry(0.02, 0.02, 1.5, 8), dark, x, y + 0.75, z); put(scene, new THREE.CylinderGeometry(0.16, 0.22, 0.26, 16), new THREE.MeshBasicMaterial({color: 0xffe6b8}), x, y + 1.55, z); put(scene, new THREE.CylinderGeometry(0.18, 0.18, 0.03, 16), dark, x, y + 0.015, z); block(x - 0.2, x + 0.2, z - 0.2, z + 0.2, y > 2 ? 1 : 0); }
+// 背中合わせの書架（路地の壁になる）
+function pairX(xc, z, gi, sd) { shelf(xc + 0.19, 0, z, Math.PI / 2, gi, sd, true); shelf(xc - 0.19, 0, z, -Math.PI / 2, gi + 2, sd + 5, true); }
+function pairZ(x, zc, gi, sd) { shelf(x, 0, zc + 0.19, 0, gi, sd, true); shelf(x, 0, zc - 0.19, Math.PI, gi + 1, sd + 3, true); }
+// 小部屋の四方の壁に書架を並べる。doors は {N, S, W, E} ごとの出入口の区間
+function roomShelves(x0, x1, z0, z1, gi, tall, doors = {}, sides = 'NSWE', y = 0) {
+  const o = 0.27, e = 0.5, d = k => (doors[k] || []).map(([a, b]) => [a - 0.1, b + 0.1]);
+  if (sides.includes('N')) shelfRun('z', z0 + o, x0 + e, x1 - e, y, 0, gi, tall, d('N'), 0);
+  if (sides.includes('S')) shelfRun('z', z1 - o, x0 + e, x1 - e, y, Math.PI, gi + 1, tall, d('S'), 3);
+  if (sides.includes('W')) shelfRun('x', x0 + o, z0 + e, z1 - e, y, Math.PI / 2, gi + 2, tall, d('W'), 5);
+  if (sides.includes('E')) shelfRun('x', x1 - o, z0 + e, z1 - e, y, -Math.PI / 2, gi + 3, tall, d('E'), 7);
+}
+const widen = d => d.map(([a, b]) => [a - 0.1, b + 0.1]);
+
 function layout() {
+  // ===== メインホール =====
   for (const y of [0, FH]) {
     const lv = y ? 1 : 0;
-    for (let i = 0; i < 13; i++) shelf(-9.78, y, -12.6 + i * 1.85, Math.PI / 2, (Math.floor(i / 3) + lv * 2) % 5, i, true);
-    for (let i = 0; i < 10; i++) shelf(-8.3 + i * 1.85, y, -13.78, 0, (Math.floor(i / 3) + 1 + lv * 2) % 5, i + 3, true);
+    // 西の壁ぎわ（1Fは書庫への入口3つ、2Fは橋への出口を空ける）
+    for (let i = 0; i < 13; i++) { if (lv ? (i === 6 || i === 7) : (i === 1 || i === 7 || i === 11)) continue; shelf(-9.78, y, -12.6 + i * 1.85, Math.PI / 2, (Math.floor(i / 3) + lv * 2) % 5, i, true); }
+    // 北の壁ぎわ（1Fは小部屋への入口2つを空ける）
+    for (let i = 0; i < 10; i++) { if (!lv && (i === 4 || i === 8)) continue; shelf(-8.3 + i * 1.85, y, -13.78, 0, (Math.floor(i / 3) + 1 + lv * 2) % 5, i + 3, true); }
     [[-10, -8.15], [-3.5, -1.65], [3, 4.85]].forEach((pair, j) => pair.forEach((z, k) => { if (lv && j === 2) return; shelf(-7.0, y, z, -Math.PI / 2, (j + k + lv) % 5, j * 2 + k, false); shelf(-6.62, y, z, Math.PI / 2, (j + k + 3 + lv) % 5, j * 2 + k + 1, false); }));
   }
+  DOORS.hallW.forEach(([a, b]) => sign('路地の書庫', -9.62, 3.25, (a + b) / 2, Math.PI / 2, 1));
+  DOORS.hallN.forEach(([a, b]) => sign('小部屋めぐり', (a + b) / 2, 3.25, -13.62, 0, 1));
+  sign('書庫の回廊へ', -9.62, FH + 2.95, 0, Math.PI / 2, 1);
   // 1F: 吹き抜けのラウンジ
   tree(0, -2.8);
   sofa(-2.4, 0, -2.8, Math.PI / 2, fabric); sofa(2.4, 0, -2.8, -Math.PI / 2, fabric);
@@ -160,13 +323,110 @@ function layout() {
   plant(6.8, 0, 0.5); plant(6.8, 0, -1.8);
   // カフェカウンター
   put(scene, box(3.0, 1.05, 0.7), oakD, 8.0, 0.525, 11.0); put(scene, box(3.1, 0.05, 0.8), white, 8.0, 1.075, 11.0); block(6.5, 9.5, 10.6, 11.4, 0);
-  const cafe = put(scene, signGeo, signMat('カフェ'), 8.0, 2.2, 13.95); cafe.rotation.y = Math.PI;
+  const cafe = put(scene, signGeo, signMat('カフェ'), 8.0, 2.2, 13.9); cafe.rotation.y = Math.PI;
   // 2F
   sofa(9.0, FH, -11, -Math.PI / 2, fabric, 1.8); sofa(9.0, FH, -8, -Math.PI / 2, fabric2, 1.8); table(7.8, FH, -9.5, 0.8, 1.0);
   for (const sx of [-8.2, -6.35]) { shelf(sx, FH, 9.3, Math.PI, (sx < -7 ? 3 : 4), 2, false); shelf(sx, FH, 9.68, 0, (sx < -7 ? 0 : 1), 5, false); }
   table(1.2, FH, 10, 4.6, 1.2, 0.72);
   for (let i = 0; i < 4; i++) for (const s of [-1, 1]) put(scene, box(0.42, 0.45, 0.42), fabric2, -0.6 + i * 1.2, FH + 0.225, 10 + s * 0.95);
   sofa(9.0, FH, 10.5, -Math.PI / 2, fabric, 2.0); plant(9.0, FH, 8.2); plant(4.6, FH, 6.6);
+
+  // ===== 西の書庫: 路地のように入り組んだ書架 =====
+  shelfRun('x', -10.3, -13.9, 13.9, 0, -Math.PI / 2, 0, true, widen(DOORS.hallW), 2);
+  // 背中合わせの書架の列 [中心x, 最初のk, 最後のk, 抜け道にするk]
+  [[-12.9, 0, 13, [3, 9]], [-15.9, 1, 14, [6, 12]], [-18.9, 0, 13, [2, 8]], [-21.6, 0, 9, [1, 5]]].forEach(([xc, k0, k1, gaps], j) => {
+    for (let k = k0; k <= k1; k++) if (!gaps.includes(k)) pairX(xc, -13 + k * 1.85, j + Math.floor(k / 4), k + j);
+  });
+  // 路地をふさぐ横向きの書架（行き止まりや回り道ができる）
+  pairZ(-14.4, 5.6, 1, 2); pairZ(-17.4, -4.5, 3, 4); pairZ(-20.25, -10.2, 4, 6);
+  // 路地の名前の看板
+  [['しおり小路', -11.5], ['ふるほん横丁', -14.4], ['ねこ町通り', -17.4], ['月見坂', -20.25]].forEach(([t, x]) => { sign(t, x, 3.3, 12.2, 0, 1.1, true); [-0.45, 0.45].forEach(dx => put(scene, new THREE.CylinderGeometry(0.006, 0.006, CEIL - 3.4), dark, x + dx, (CEIL + 3.4) / 2, 12.2)); });
+  // 回廊の下: 中くらいの書架と読書コーナー
+  shelfRun('x', -25.75, -13.9, 2.8, 0, Math.PI / 2, 3, 'mid', [], 1);
+  sofa(-25.0, 0, -6.6, Math.PI / 2, fabric, 1.8); table(-24.05, 0, -6.6, 0.6, 0.9); floorLamp(-25.0, 0, -8.1); plant(-24.6, 0, 2.3, 0.9);
+  // 2階回廊: 窓と書架が交互に並ぶ
+  for (let i = 0; i < 9; i++) if (i % 3 !== 1 && i < 8) shelf(-25.75, FH, -13.85 + 0.1 + 1.85 * (i + 0.5), Math.PI / 2, 2 + Math.floor(i / 3), i, true);
+  sofa(-23.6, FH, -13.3, 0, fabric2, 1.6); plant(-22.6, FH, -6.2); plant(-22.6, FH, -12.4, 0.8);
+  sign('書庫の2階回廊', -22.05, FH + 1.35, 2.2, Math.PI / 2, 0.9, true);
+
+  // ===== 北の小部屋めぐり =====
+  const R = {A0: [-X, -3.33, -22, -Z], A1: [-3.33, 3.33, -22, -Z], A2: [3.33, X, -22, -Z], B0: [-X, -3.33, -30, -22], B1: [-3.33, 3.33, -30, -22], B2: [3.33, X, -30, -22]};
+  [['A0', 0xf3e2c8], ['A1', 0xffffff], ['A2', 0xe9dcc6], ['B0', 0xf8f0e4], ['B1', 0xf0dcc0], ['B2', 0x5d6d92]].forEach(([k, c]) => floorPlane(...R[k], 0, c));
+  // 入口の小部屋: 平台
+  roomShelves(...R.A1, 1, true, {S: [DOORS.hallN[0]], W: [DOORS.nA], E: [DOORS.nC]});
+  displayTable(0, 0, -18.2, 2.4, 1.2, [[1, 1], [2, 2], [3, 2], [4, 1], [0, 4], [1, 5]]); rug(0, -18.2, 4.2, 3.0, '#b8603a');
+  // 閲覧室: 長机と緑のランプ
+  roomShelves(...R.A2, 2, true, {S: [DOORS.hallN[1]], W: [DOORS.nC]});
+  table(6.7, 0, -18.6, 3.6, 1.1, 0.74);
+  const lampG = new THREE.MeshBasicMaterial({color: 0x6fa27a});
+  for (const x of [5.6, 7.8]) { put(scene, box(0.04, 0.3, 0.04), dark, x, 0.94, -18.6); put(scene, new THREE.CylinderGeometry(0.06, 0.16, 0.12, 12), lampG, x, 1.12, -18.6); }
+  for (const x of [5.4, 6.7, 8.0]) for (const s of [-1, 1]) put(scene, box(0.42, 0.45, 0.42), fabric2, x, 0.225, -18.6 + s * 0.85);
+  // 読書の小部屋: ひとりがけと島の書架
+  roomShelves(...R.A0, 3, true, {N: [DOORS.nE], E: [DOORS.nA]});
+  shelf(-6.7, 0, -17.6, 0, 4, 1, false); shelf(-6.7, 0, -17.98, Math.PI, 0, 2, false);
+  sofa(-8.6, 0, -20.3, Math.PI / 4, fabric, 1.0); floorLamp(-9.3, 0, -21.2);
+  // 窓辺の小部屋: 窓のベンチとはしご
+  roomShelves(...R.B0, 4, true, {S: [DOORS.nE], E: [DOORS.nB]}, 'SWE');
+  sofa(-6.7, 0, -29.25, 0, fabric2, 2.2); plant(-9.2, 0, -29.2); plant(-4.2, 0, -29.2);
+  const lad = new THREE.Group(); [-0.22, 0.22].forEach(dx => put(lad, box(0.05, 3.4, 0.05), oakD, dx, 1.7, 0)); for (let i = 0; i < 9; i++) put(lad, box(0.44, 0.04, 0.04), oakD, 0, 0.3 + i * 0.36, 0); lad.position.set(-8.9, 0, -25.0); lad.rotation.set(-0.18, Math.PI / 2, 0, 'YXZ'); scene.add(lad); block(-9.5, -8.7, -25.3, -24.7, 0);
+  // 奥へ続く小部屋
+  roomShelves(...R.B1, 0, true, {W: [DOORS.nB], E: [DOORS.nD]});
+  displayTable(0, 0, -26, 2.2, 1.1, [[2, 3], [0, 2], [4, 4], [1, 6], [3, 3], [2, 5]]); rug(0, -26, 3.6, 2.6, '#3d5a3a');
+  // 星の小部屋（いちばん奥）
+  const navy = M(0x34406a);
+  liner(...R.B2, NW, navy, {W: [DOORS.nD]});
+  roomShelves(...R.B2, 1, false, {W: [DOORS.nD]}, 'NSE');
+  const stars = canvas(1024, 1024, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, 50, w / 2, h / 2, w * 0.7); gr.addColorStop(0, '#26355e'); gr.addColorStop(1, '#0f1730'); g.fillStyle = gr; g.fillRect(0, 0, w, h); let sd = 3; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 520; i++) { const s = r() < 0.08 ? 3.2 : 1 + r() * 1.4; g.fillStyle = `rgba(255,${235 + r() * 20 | 0},${200 + r() * 55 | 0},${0.5 + r() * 0.5})`; g.beginPath(); g.arc(r() * w, r() * h, s, 0, 7); g.fill(); } g.strokeStyle = 'rgba(255,240,210,.35)'; g.lineWidth = 2; g.beginPath(); [[260, 300], [340, 250], [430, 290], [520, 230], [600, 300], [560, 380]].forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); });
+  ceilPlane(3.4, X - 0.05, -29.95, -22.05, NW - 0.02, new THREE.MeshBasicMaterial({map: tex(stars)}));
+  put(scene, new THREE.SphereGeometry(0.42, 24, 16), new THREE.MeshBasicMaterial({color: 0xfff1c8}), 6.9, 3.3, -26.2);
+  put(scene, new THREE.CylinderGeometry(0.006, 0.006, NW - 3.72), dark, 6.9, (NW + 3.72) / 2, -26.2);
+  rug(6.8, -26, 3.6, 3.6, '#e9dcc0', true);
+  [[5.6, -27.2, 0xb8603a], [8.0, -27.0, 0xe8b85a], [6.0, -24.6, 0x8aa0a8], [8.1, -24.9, 0x7a2e2a]].forEach(([x, z, c]) => { const b = put(scene, new THREE.SphereGeometry(0.42, 16, 12), M(c), x, 0.24, z); b.scale.set(1, 0.6, 1); block(x - 0.38, x + 0.38, z - 0.38, z + 0.38, 0); });
+
+  // ===== 隠し書斎（本棚の扉の奥） =====
+  roomShelves(-22, -12, -21, -Z, 0, 'mid', {S: [[-19.1, -15.6]]});
+  rug(-17, -17.8, 5.2, 4.0, '#7a2e2a');
+  table(-14.6, 0, -19.4, 1.5, 0.8, 0.75); sofa(-14.6, 0, -17.9, Math.PI, fabric2, 1.0);
+  displayTable(-17.6, 0, -17.6, 1.8, 0.9, [[3, 0], [2, 4], [4, 2], [0, 7]]);
+  floorLamp(-13.2, 0, -15.3); floorLamp(-20.9, 0, -20.0);
+  put(scene, new THREE.SphereGeometry(0.28, 20, 14), M(0x5a8aa8), -20.8, 1.1, -15.6); put(scene, new THREE.CylinderGeometry(0.03, 0.12, 0.85, 10), oakD, -20.8, 0.42, -15.6); block(-21.1, -20.5, -15.9, -15.3, 0);
+  sign('店主の書斎', -17, 2.95, -14.15, Math.PI, 1);
+
+  mergeStatic();
+}
+
+// 動かない物を材質ごとにまとめて描画を軽くする（見た目は変わらない）
+function mergeGeos(list) {
+  let nv = 0, ni = 0;
+  for (const m of list) { const g = m.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = new Uint32Array(ni), v = new THREE.Vector3(), nm = new THREE.Matrix3();
+  let vo = 0, io = 0;
+  for (const m of list) {
+    const g = m.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, n = P.count; nm.getNormalMatrix(m.matrixWorld);
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); pos[(vo + i) * 3] = v.x; pos[(vo + i) * 3 + 1] = v.y; pos[(vo + i) * 3 + 2] = v.z;
+      if (N) { v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nor[(vo + i) * 3] = v.x; nor[(vo + i) * 3 + 1] = v.y; nor[(vo + i) * 3 + 2] = v.z; }
+      if (U) { uv[(vo + i) * 2] = U.getX(i); uv[(vo + i) * 2 + 1] = U.getY(i); }
+    }
+    if (g.index) for (let i = 0; i < g.index.count; i++) idx[io + i] = g.index.getX(i) + vo; else for (let i = 0; i < n; i++) idx[io + i] = vo + i;
+    vo += n; io += g.index ? g.index.count : n;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeBoundingSphere(); return geo;
+}
+function mergeStatic() {
+  scene.updateMatrixWorld(true);
+  const skip = new Set([...rows, ...feats, ...occluders]), byMat = new Map(), rowMat = new Map();
+  scene.traverse(o => { if (!o.isMesh || skip.has(o) || Array.isArray(o.material) || o.userData.keep) return; if (!byMat.has(o.material)) byMat.set(o.material, []); byMat.get(o.material).push(o); });
+  for (const r of rows) { if (!rowMat.has(r.material)) rowMat.set(r.material, []); rowMat.get(r.material).push(r); }
+  for (const [mat, list] of byMat) { if (list.length < 2) continue; scene.add(new THREE.Mesh(mergeGeos(list), mat)); list.forEach(m => m.parent.remove(m)); }
+  rows.length = 0;
+  for (const [mat, list] of rowMat) {
+    const m = new THREE.Mesh(mergeGeos(list), mat);
+    m.userData.segs = list[0].userData.segs; m.userData.rowMats = list.map(r => r.matrixWorld.clone()); // 1段=三角形2枚
+    scene.add(m); rows.push(m); list.forEach(r => r.parent.remove(r));
+  }
 }
 
 // ---- 追加機能: 検索端末・ランキング・ガチャ・NPC ----
@@ -332,12 +592,107 @@ function features() {
   person({name: '買い物客', shirt: 0xb8603a, pants: 0x2f3a44, hair: 0x5a3a22, x: -5, y: FH, z: 7.3, path: [[-8.4, -11.5], [-8.4, 7.3], [-5, 7.3], [-5, -7], [4.8, -7], [4.8, -12.5], [-8.4, -12.5]], speed: 0.7, lines: ['春と修羅、装丁がすごく好きなんです。', '2階の窓際のソファ、穴場ですよ。', 'ランキングの1位、やっぱり気になりますね。']});
   person({name: '買い物客', shirt: 0xe9dcc0, pants: 0x5a4a3a, hair: 0x1e1612, bag: true, x: -3, y: 0, z: 10, path: [[-3, 11.8], [3, 12.3], [5, 7.6], [-1, 7.6]], speed: 0.7, lines: ['子どもに読ませるなら、童話の棚がいいですよ。', 'このお店、窓からの光が気持ちいいですね。', '吹き抜けの木、本物みたいでしょう？']});
   person({name: '買い物客', shirt: 0x3d5a3a, pants: 0x2a2a2a, hair: 0x2a1e16, x: 1.2, y: 0, z: -4.6, ry: -0.6, lines: ['（読書に夢中のようだ）', 'この椅子、座り心地がいいんです。']});
+  explore();
+}
+
+// ---- 探検: 隠し要素と「発見」 ----
+const FINDS = [
+  {id: 'gallery', name: '書庫の2階回廊', hint: '西の書庫の奥の階段か、ホール2階の橋から', text: '路地の書庫を上から見渡せる回廊です。窓の光で読むのにぴったり。'},
+  {id: 'secret', name: '隠し書斎', hint: '書庫の「ねこ町通り」の突き当たり。一冊だけ飛び出した本', text: '本棚が扉になっていて、奥に店主の書斎がありました。'},
+  {id: 'lost', name: '迷子の本', hint: '回廊の下の読書コーナーから、書架のすき間へ', text: '行き止まりで光っていた一冊。今日はこの本があなたを待っていました。'},
+  {id: 'stars', name: '星の小部屋', hint: '北の小部屋を、扉をくぐっていちばん奥まで', text: '天井いっぱいの星。夜みたいに静かな部屋です。'},
+];
+let found = []; try { found = (JSON.parse(localStorage.getItem('komorebi-found')) || []).filter(id => FINDS.some(f => f.id === id)); } catch (e) {}
+const findBtn = document.createElement('button'); findBtn.className = 'hbtn';
+const syncFind = () => { findBtn.textContent = `発見 ${found.length}/${FINDS.length}`; };
+let noteTimer = 0;
+function note(title, text, btns = []) {
+  closeTalk(); $('tname').textContent = title; $('ttext').textContent = text; const row = $('trow'); row.innerHTML = '';
+  [...btns, ['とじる', () => $('talk').classList.remove('open')]].forEach(([t, fn], i) => { const b = document.createElement('button'); b.className = 'sbtn' + (i === 0 && btns.length ? ' dark' : ''); b.textContent = t; b.addEventListener('click', fn); row.appendChild(b); });
+  $('talk').classList.add('open'); clearTimeout(noteTimer); noteTimer = setTimeout(() => $('talk').classList.remove('open'), 9000);
+}
+function discover(id, btns) {
+  if (found.includes(id)) return;
+  found.push(id); try { localStorage.setItem('komorebi-found', JSON.stringify(found)); } catch (e) {} syncFind();
+  const f = FINDS.find(f => f.id === id);
+  note(`発見！ ${found.length}/${FINDS.length}`, `「${f.name}」${f.text}${found.length === FINDS.length ? ' これで店内の仕掛けはぜんぶです。' : ''}`, btns);
+}
+// 店内案内図（見つけた場所だけ描かれる）
+function mapCanvas() {
+  const S = 20, ox = x => 40 + (x + 26) * S, oy = z => 90 + (z + 30) * S;
+  return canvas(800, 1010, (g, w, h) => {
+    g.fillStyle = '#fbf7f0'; g.fillRect(0, 0, w, h);
+    label(g, '店内案内図', 40, 48, 40, '#2b2118', 'left', 700, '"Shippori Mincho",serif'); label(g, `発見 ${found.length}/${FINDS.length}`, w - 40, 52, 26, '#9a3a2a', 'right');
+    const area = (x0, x1, z0, z1, fill, t, sub) => { g.fillStyle = fill; g.fillRect(ox(x0), oy(z0), (x1 - x0) * S, (z1 - z0) * S); g.strokeStyle = '#b89a74'; g.lineWidth = 3; g.strokeRect(ox(x0), oy(z0), (x1 - x0) * S, (z1 - z0) * S); if (t) label(g, t, ox((x0 + x1) / 2), oy((z0 + z1) / 2) - (sub ? 14 : 0), 26, '#2b2118', 'center', 700); if (sub) label(g, sub, ox((x0 + x1) / 2), oy((z0 + z1) / 2) + 20, 18, '#6e5c48', 'center', 400); };
+    area(-X, X, -Z, Z, '#f3e3c8', '', ''); area(-4, 4, -6, 6, '#e6efe0', 'メインホール', '吹き抜け・大木'); label(g, 'カフェ', ox(8), oy(12.3), 20, '#6e5c48', 'center', 700); label(g, '階段', ox(6.8), oy(1.5), 18, '#6e5c48', 'center', 400);
+    area(-26, -X, -Z, Z, '#ecdcc0', '', ''); g.fillStyle = 'rgba(150,110,70,.35)'; for (const xc of [-12.9, -15.9, -18.9, -21.6]) g.fillRect(ox(xc) - 4, oy(-13), 8, (xc < -21 ? 17 : 26) * S);
+    g.fillStyle = 'rgba(251,247,240,.85)'; g.fillRect(ox(-24.5), oy(-1.2) - 26, 270, 76); label(g, '路地の書庫', ox(-18), oy(-1.2), 26, '#2b2118', 'center', 700); label(g, '書架の路地・2階に回廊', ox(-18), oy(-1.2) + 32, 18, '#6e5c48', 'center', 400);
+    [['A0', '読書の部屋'], ['A1', '入口の部屋'], ['A2', '閲覧室'], ['B0', '窓辺の部屋'], ['B1', '奥の部屋'], ['B2', found.includes('stars') ? '星の小部屋' : '？']].forEach(([k, t], i) => { const x0 = -X + (i % 3) * 6.67, z0 = i < 3 ? -22 : -30; area(x0, x0 + 6.67, z0, z0 + 8, k === 'B2' && found.includes('stars') ? '#cfd6ea' : '#f6eddc', t, ''); });
+    label(g, '小部屋めぐり', ox(0), oy(-30) - 18, 22, '#6e5c48', 'center', 700);
+    if (found.includes('secret')) area(-22, -12, -21, -Z, '#d9e3d0', '隠し書斎', '');
+    g.fillStyle = '#9a3a2a'; g.beginPath(); g.arc(ox(0), oy(12.6), 10, 0, 7); g.fill(); label(g, 'いまここ（入口）', ox(0) + 18, oy(12.6) + 1, 18, '#9a3a2a', 'left', 700);
+  });
+}
+function openFinds() {
+  openModal(`<h3>店内の発見</h3><p class="lead">広い店内のどこかに、ちょっとした仕掛けがあります。</p><img src="${mapCanvas().toDataURL()}" alt="店内案内図" style="width:100%;border-radius:10px;border:1px solid var(--line)"><ul class="res">${FINDS.map(f => found.includes(f.id) ? `<li><span class="tt"><b>${esc(f.name)}</b><span>${esc(f.text)}</span></span></li>` : `<li><span class="tt"><b>？？？</b><span>ヒント: ${esc(f.hint)}</span></span></li>`).join('')}</ul>`);
+}
+function guideBoard(x, z, rot) {
+  const g = new THREE.Group(), c = mapCanvas(), t = tex(c);
+  put(g, box(1.02, 1.3, 0.05), oakD, 0, 1.15, -0.03); put(g, new THREE.PlaneGeometry(0.96, 1.21), new THREE.MeshBasicMaterial({map: t}), 0, 1.15, 0.0); put(g, box(0.08, 0.6, 0.08), oakD, 0, 0.3, -0.03); put(g, box(0.5, 0.04, 0.4), oakD, 0, 0.02, -0.03);
+  g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); prop(g, openFinds); block(x - 0.35, x + 0.35, z - 0.3, z + 0.3, 0);
+  return () => { const n = mapCanvas(); c.getContext('2d').drawImage(n, 0, 0); t.needsUpdate = true; };
+}
+let door = null, refreshBoard = () => {};
+function secretDoor() {
+  const [a, b] = DOORS.secret, piv = new THREE.Group(); piv.position.set(a + 0.05, 0, -Z); scene.add(piv);
+  const g = shelf((a + b) / 2, 0, -Z + 0.24, 0, 2, 9, 'mid'); blocks.pop(); // 通れないようにするのは secretBlk
+  piv.attach(g);
+  put(g, box(0.05, 0.34, 0.3), M(0x9a3a2a), 0.42, 0.1 + 3 * 0.4625 + 0.2, 0.2); // 一冊だけ飛び出した本
+  door = {piv, t: 0, open: false};
+  prop(g, () => {
+    if (door.open) return; door.open = true;
+    const i = blocks.indexOf(secretBlk); if (i >= 0) blocks.splice(i, 1);
+    block(a, a + 0.48, -Z - 1.9, -Z, 0); // 開いた扉
+    g.traverse(m => { if (m.isMesh) { delete m.userData.action; const k = props.indexOf(m); if (k >= 0) props.splice(k, 1); } });
+    discover('secret');
+  });
+}
+function lectern(x, z, rot) {
+  const g = new THREE.Group(), glow = new THREE.MeshBasicMaterial({color: 0xfff4d6});
+  put(g, box(0.36, 0.95, 0.3), oakD, 0, 0.475, 0);
+  const top = put(g, box(0.62, 0.04, 0.46), oak, 0, 1.0, 0.02); top.rotation.x = 0.35;
+  [-1, 1].forEach(s => { const p = put(g, new THREE.PlaneGeometry(0.25, 0.34), glow, s * 0.135, 1.03, 0.03); p.rotation.x = 0.35 - Math.PI / 2; p.rotation.order = 'XYZ'; });
+  const halo = put(g, new THREE.SphereGeometry(0.34, 16, 12), new THREE.MeshBasicMaterial({color: 0xffe9b0, transparent: true, opacity: 0.22, depthWrite: false}), 0, 1.12, 0.02);
+  g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); block(x - 0.35, x + 0.35, z - 0.3, z + 0.3, 0);
+  prop(g, () => { const bk = ALL[Math.floor(Math.random() * ALL.length)]; openPanel(bk); discover('lost'); });
+  return halo;
+}
+let halo = null;
+function explore() {
+  document.querySelector('.hud-r').prepend(findBtn); findBtn.addEventListener('click', openFinds); syncFind();
+  secretDoor();
+  halo = lectern(-20.25, -13.45, 0);
+  refreshBoard = guideBoard(-3.6, 11.0, 0.6);
+  person({name: '古書店主', staff: true, shirt: 0x7a5a3a, pants: 0x3a3430, hair: 0x9a9a9a, x: -11.5, y: 0, z: -12, path: [[-11.5, -12.8], [-11.5, 12.6]], speed: 0.5, lines: ['路地は少し入り組んでいます。迷ったら2階の橋から見下ろすと、全体が見えますよ。', '「ねこ町通り」の突き当たりの本棚、一冊だけ飛び出している本があるんです。…押してみました？', '回廊の下の読書コーナー、書架のすき間の奥で本が光っているのを見た、という人がいましてね。']});
+  person({name: '買い物客', shirt: 0xc9b48a, pants: 0x2f3a44, hair: 0x2a1e16, x: -23.8, y: FH, z: -10, path: [[-23.8, -12.2], [-23.8, 2.2]], speed: 0.5, lines: ['ここから見下ろすと、路地が迷路みたいでしょう。', '窓の光で読むのが好きで、いつもこの回廊に来るんです。']});
+  person({name: '買い物客', shirt: 0x2f4a6b, pants: 0x5a4a3a, hair: 0x5a3a22, x: -15.8, y: FH, z: 0.62, ry: 0, lines: ['橋の上からだと、書庫の路地がよく見えますよ。', '下の看板、路地ごとに名前がついているんですって。']});
+  person({name: '書店員', staff: true, recommend: true, shirt: 0xe9dcc0, pants: 0x3a3430, hair: 0x1e1612, x: 1.6, y: 0, z: -15.6, ry: Math.PI});
+  person({name: '買い物客', shirt: 0x8aa0a8, pants: 0x2a2a2a, hair: 0x2a1e16, x: -1.2, y: 0, z: -27.9, ry: 0.5, lines: ['この先の部屋、天井が星空なんですよ。', '小部屋をめぐっていると、迷路みたいで楽しいですね。']});
+}
+function updateExplore(dt, now) {
+  const p = cam.position;
+  if (gy > 2.2 && p.x < -22.3) discover('gallery');
+  if (gy < 1 && p.x > 3.8 && p.z < -22.4) discover('stars');
+  if (door && door.open && door.t < 1) { door.t = Math.min(1, door.t + dt / 1.4); door.piv.rotation.y = (1 - Math.cos(door.t * Math.PI)) / 2 * Math.PI / 2; }
+  if (halo) halo.material.opacity = 0.16 + Math.sin(now / 500) * 0.08;
+  if (found.length !== refreshBoard.n) { refreshBoard.n = found.length; refreshBoard(); }
 }
 
 // ---- 操作 ----
 const keys = {}, ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 const hl = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false}));
 let hovered = null, drag = null, moveStick = null;
+const rowFrame = new THREE.Object3D(); scene.add(rowFrame);
 addEventListener('keydown', e => { if (e.code === 'Escape') { closeModal(); closePanel(); closeTalk(); return; } if (e.target.tagName === 'INPUT') return; keys[e.code] = true; });
 addEventListener('keyup', e => keys[e.code] = false);
 function pick(cx, cy) {
@@ -348,7 +703,7 @@ function pick(cx, cy) {
     if (o.userData.flat) return {o, bk: o.userData.bk};
     if (!o.userData.segs) return null;
     const px = h.uv.x * CW, py = h.uv.y * CH, s = o.userData.segs.find(s => px >= s.x0 && px <= s.x1);
-    if (s && py <= s.h) return {o, s, bk: s.bk};
+    if (s && py <= s.h) return {o, s, bk: s.bk, frame: o.userData.rowMats && o.userData.rowMats[Math.floor(h.faceIndex / 2)]};
   }
   return null;
 }
@@ -358,7 +713,8 @@ function setHover(p) {
   if (!p || p.action) return;
   if (p.o.userData.flat) { p.o.position.y = p.o.userData.y0 + 0.05; return; }
   const w = (p.s.x1 - p.s.x0) / PXM, h = p.s.h / PXM; hl.scale.set(w, h, 1);
-  hl.position.set(((p.s.x0 + p.s.x1) / 2 / CW - 0.5) * PW, -PH / 2 + h / 2, 0.004); p.o.add(hl);
+  hl.position.set(((p.s.x0 + p.s.x1) / 2 / CW - 0.5) * PW, -PH / 2 + h / 2, 0.004);
+  if (p.frame) { p.frame.decompose(rowFrame.position, rowFrame.quaternion, rowFrame.scale); rowFrame.add(hl); } else p.o.add(hl); // まとめた棚は段ごとの位置から光らせる
 }
 const stick = document.getElementById('stick'), knob = stick.firstElementChild;
 cv.addEventListener('pointerdown', e => {
@@ -427,7 +783,7 @@ function loop(now) {
   }
   cam.position.y += (gy + 1.6 - cam.position.y) * Math.min(1, dt * 12);
   const lv = gy > 2.2 ? 1 : 0; if (lv !== lvShown) { lvShown = lv; $('f1').classList.toggle('on', !lv); $('f2').classList.toggle('on', !!lv); }
-  updateNPC(dt, now);
+  updateNPC(dt, now); updateExplore(dt, now);
   if (talking && (talking.g.position.distanceTo(cam.position) > 5)) closeTalk();
   if (now - rankAt > 6000) { rankAt = now; rankPage = (rankPage + 1) % 3; drawRank(); }
   if (handle && spinUntil > now) handle.rotation.z += dt * 14;
