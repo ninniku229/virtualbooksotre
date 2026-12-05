@@ -83,7 +83,7 @@ const SAFE = p => p.replace(/<(?!\/?(ruby|rp|rt)>)[^>]*>/g, '');
 function openRead(key) {
   const tb = tFind(key) || {key, author: ''};
   A.openModal(`<div class="rd"><h3>『${A.esc(tb.key)}』</h3><p class="lead">${A.esc(tb.author)} ・ 試し読み</p><p class="swipe">右から左へ読み進めます（横にスクロール）。</p><div class="tate" id="tate" tabindex="0">本をひらいています…</div><div id="tfoot"></div></div>`);
-  const tate = A.$('tate');
+  const tate = A.$('tate'); if (K.page) K.page();
   tate.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { tate.scrollLeft -= e.deltaY; e.preventDefault(); } }, {passive: false});
   loadText().then(all => {
     if (!A.$('tate')) return; // もう閉じた
@@ -200,7 +200,7 @@ function popCanvas(b) {
 }
 function pops() {
   const {THREE, put, box, tex, feats, prop} = A;
-  const paper = new THREE.MeshLambertMaterial({color: 0xfff6dc});
+  const paper = new THREE.MeshLambertMaterial({color: 0xfff6dc}), clip = new THREE.MeshLambertMaterial({color: 0x4a4038});
   // 平台ごとに本をまとめて、POPのある本・ランキング上位の本から3冊まで
   const groups = [];
   for (const m of feats) { if (!m.userData.flat) continue; let g = groups.find(g => Math.abs(g.y - m.userData.y0) < 0.5 && Math.hypot(g.x - m.position.x, g.z - m.position.z) < 2.2); if (!g) groups.push(g = {x: m.position.x, z: m.position.z, y: m.userData.y0, list: []}); g.list.push(m); }
@@ -209,10 +209,14 @@ function pops() {
     const score = m => { const b = m.userData.bk, r = rankOf(b.t); return (POP[b.t] ? 20 : 0) + (r >= 0 ? 10 - r : -99); };
     const seen = new Set();
     g.list.filter(m => popText(m.userData.bk)).sort((a, b) => score(b) - score(a)).filter(m => !seen.has(m.userData.bk.t) && seen.add(m.userData.bk.t)).slice(0, 3).forEach(m => {
-      const bk = m.userData.bk, out = Math.sign(m.position.z - g.z) || 1;
-      const pivot = new THREE.Group(), card = put(pivot, box(0.27, 0.21, 0.006), [paper, paper, paper, paper, new THREE.MeshLambertMaterial({map: tex(popCanvas(bk))}), paper], 0, 0.105, 0);
-      pivot.rotation.set(0, out > 0 ? 0 : Math.PI, 0); card.rotation.x = -0.2;
-      pivot.position.set(m.position.x, m.userData.y0 + 0.02, m.position.z - out * 0.06);
+      // 本の上には置かず、平台のふちにクリップで留めて、お客さん側へ垂らす
+      const bk = m.userData.bk, dz = m.position.z - g.z, out = Math.sign(dz) || 1, edge = g.z + out * 2 * Math.abs(dz), top = m.userData.y0 - 0.025;
+      const pivot = new THREE.Group(), hang = new THREE.Group(); pivot.add(hang);
+      put(hang, box(0.27, 0.21, 0.006), [paper, paper, paper, paper, new THREE.MeshLambertMaterial({map: tex(popCanvas(bk))}), paper], 0, -0.06, 0);
+      put(hang, box(0.05, 0.03, 0.02), clip, 0, 0.04, -0.004);
+      hang.rotation.x = -0.22;
+      pivot.rotation.set(0, out > 0 ? 0 : Math.PI, 0);
+      pivot.position.set(m.position.x, top, edge + out * 0.012);
       A.scene.add(pivot); prop(pivot, () => A.openPanel(bk));
     });
   }
