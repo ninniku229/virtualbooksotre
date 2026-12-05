@@ -47,7 +47,7 @@
 
 ## Ablyの使用量を読むための「アクセストークン」（上限ガードに必要）
 
-新しい料金体系のAblyアカウントでは、APIキーでは使用量（stats）が読めないことがあります（`/api/visitors-check` に `ably stats 401` と出る）。そのときは次を設定します。読めないあいだは安全のため全員「ひとり見学」になります。
+ふつうはAPIキーで使用量が読めます。それでも `/api/visitors-check` に `ably stats 401` と出るときだけ、次を設定します。読めないあいだは安全のため全員「ひとり見学」になります。
 
 1. Ablyの右上のアカウントメニュー → **My Access Tokens** → **Create new access token**
 2. 名前は `komorebi-stats` など。権限（Capabilities）は **read:stats** だけにチェック
