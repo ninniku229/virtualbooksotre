@@ -156,9 +156,9 @@ function building() {
   wallLine('z', -Z - 0.09, -22, -12, 0, 3.2, [[...DOORS.secret, 0, 1.9]], green, {t: 0.02, noBlock: true, noOcc: true});
   ceilPlane(-22, -12, -21, -Z, 3.2, M(0x7a5a40));
   // ダウンライト（ホール1F天井・回廊の下・小部屋）
-  for (let x = -8; x <= 8; x += 4) for (let z = -12; z <= 12; z += 4) if (onFloor(x, z, FH) && !inStair(x, z)) downlight(x, FH - 0.3, z);
-  for (let z = -12; z <= 2; z += 4) downlight(-24, FH - 0.3, z);
-  for (const x of [-6.7, 0, 6.7]) for (const z of [-18, -26]) downlight(x, NW - 0.01, z);
+  for (let x = -8; x <= 8; x += 4) for (let z = -12; z <= 12; z += 4) if (onFloor(x, z, FH) && !inStair(x, z)) downlight(x, FH - 0.55, z);
+  for (let z = -12; z <= 2; z += 4) downlight(-24, FH - 0.55, z);
+  for (const x of [-6.7, 0, 6.7]) for (const z of [-18, -26]) downlight(x, NW - 0.3, z);
   // 照明
   scene.add(new THREE.HemisphereLight(0xfff8ee, 0xc8ab88, 0.95));
   const sun = new THREE.DirectionalLight(0xfff0d8, 0.45); sun.position.set(10, 12, 6); scene.add(sun);
@@ -176,6 +176,63 @@ function building() {
   // 階段（ホールの右側と、書庫の西の奥）
   stairs(6.8, 2.4, 6, -3);
   stairs(-24.8, 2.4, 12, 3); // 登り口の前に2mの余裕をとる
+  architecture();
+}
+
+// ---- 木の建築: 縦格子（ルーバー）・重ねた天井の格子・やわらかい間接光 ----
+// 細い木材を重ねて、壁の上部と天井を包む（実在の建物の複製ではなく、木の格子の作風を参考にしたもの）
+const slatM = M(0xdcb486), slatM2 = M(0xc99d6c), ledM = new THREE.MeshBasicMaterial({color: 0xfff0cc});
+const glowM = new THREE.MeshBasicMaterial({map: tex(canvas(32, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#fbeedb'); gr.addColorStop(0.75, '#f7e2c0'); gr.addColorStop(1, '#fff4dc'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }))});
+const q20 = v => Math.round(v * 20) / 20;
+// 壁の前に縦格子。dir は部屋側の向き（+1/-1）。gaps: [a, b, この高さより上だけ格子（Infinityなら置かない）]
+function louver(axis, c, a, b, y0, y1, dir, gaps = [], step = 0.13) {
+  const gy0 = gaps.some(([, , t]) => isFinite(t)) ? Math.max(y0, ...gaps.filter(([, , t]) => isFinite(t)).map(([, , t]) => t)) : y0;
+  const pl = new THREE.Mesh(new THREE.PlaneGeometry(b - a, y1 - gy0), glowM);
+  if (axis === 'x') { pl.position.set(c + dir * 0.012, (gy0 + y1) / 2, (a + b) / 2); pl.rotation.y = dir * Math.PI / 2; } else { pl.position.set((a + b) / 2, (gy0 + y1) / 2, c + dir * 0.012); pl.rotation.y = dir > 0 ? 0 : Math.PI; }
+  scene.add(pl);
+  for (let u = a + step / 2; u < b; u += step) {
+    const gp = gaps.find(([p, q]) => u > p - 0.12 && u < q + 0.12), lo = gp ? Math.max(y0, gp[2]) : y0;
+    if (lo >= y1 - 0.1) continue;
+    const hh = q20(y1 - lo);
+    if (axis === 'x') put(scene, box(0.1, hh, 0.035), slatM, c + dir * 0.08, lo + hh / 2, u); else put(scene, box(0.035, hh, 0.1), slatM, u, lo + hh / 2, c + dir * 0.08);
+  }
+  // 格子の足もとに、間接照明の光の線
+  if (axis === 'x') put(scene, box(0.03, 0.025, b - a), ledM, c + dir * 0.15, y0 + 0.02, (a + b) / 2); else put(scene, box(b - a, 0.025, 0.03), ledM, (a + b) / 2, y0 + 0.02, c + dir * 0.15);
+}
+// 天井に細い木の格子を2層に重ねる
+function battens(x0, x1, z0, z1, y, fine = 0.32, coarse = 1.6) {
+  const L = q20(z1 - z0), W = q20(x1 - x0);
+  for (let x = x0 + fine / 2; x < x1; x += fine) put(scene, box(0.05, 0.08, L), slatM, x, y - 0.06, (z0 + z1) / 2);
+  for (let z = z0 + coarse / 2; z < z1; z += coarse) put(scene, box(W, 0.14, 0.09), slatM2, (x0 + x1) / 2, y - 0.17, z);
+}
+// 吹き抜けのふちを包む短い縦格子
+function fascia(axis, c, a, b, dir) { for (let u = a + 0.06; u < b; u += 0.12) { if (axis === 'x') put(scene, box(0.08, 0.95, 0.03), slatM, c + dir * 0.06, FH - 0.37, u); else put(scene, box(0.03, 0.95, 0.08), slatM, u, FH - 0.37, c + dir * 0.06); } }
+function architecture() {
+  const door = (list, t = 3.0) => list.map(([a, b]) => [a, b, t]);
+  // メインホール: 西と北の壁の上部（1Fは2階の床まで、2Fは天井まで）
+  louver('x', -X, -Z, Z, 2.45, FH - 0.28, 1, door(DOORS.hallW));
+  louver('x', -X, -Z, Z, FH + 2.45, CEIL, 1, [[...DOORS.bridge, FH + 3.0]]);
+  louver('z', -Z, -X, X, 2.45, FH - 0.28, 1, door(DOORS.hallN));
+  louver('z', -Z, -X, X, FH + 2.45, CEIL, 1);
+  battens(-X, X, -Z, Z, CEIL);
+  fascia('x', -4, -6, 6, 1); fascia('x', 4, -6, 6, -1); fascia('z', -6, -4, 4, 1); fascia('z', 6, -4, 4, -1);
+  // 西の書庫: 東と北の壁の上部、天井
+  louver('x', -X - 0.06, -Z, Z, 2.45, CEIL, -1, [...door(DOORS.hallW), [-1.25, 1.25, Infinity]]);
+  louver('z', -Z - 0.06, -26, -X, 2.45, CEIL, 1);
+  battens(-26, -X, -Z, Z, CEIL);
+  // 2階の床の裏（1Fの天井）にも格子
+  FLOORS.filter(f => f[4] === FH).forEach(f => battens(f[0], f[1], f[2], f[3], FH - 0.28, 0.32, 1.6));
+  // 北の小部屋: 壁の上部の格子と天井の格子（星の小部屋は星空のまま）
+  const D = DOORS, rooms = [[-X, -3.33, -22, -Z, {E: [D.nA], N: [D.nE]}], [-3.33, 3.33, -22, -Z, {S: [D.hallN[0]], W: [D.nA], E: [D.nC]}], [3.33, X, -22, -Z, {S: [D.hallN[1]], W: [D.nC]}],
+    [-X, -3.33, -30, -22, {S: [D.nE], E: [D.nB], noN: true}], [-3.33, 3.33, -30, -22, {W: [D.nB], E: [D.nD]}]];
+  rooms.forEach(([x0, x1, z0, z1, d]) => {
+    const g = k => door(d[k] || []);
+    if (!d.noN) louver('z', z0 + 0.03, x0, x1, 2.45, NW - 0.25, 1, g('N'), 0.16);
+    louver('z', z1 - 0.06, x0, x1, 2.45, NW - 0.25, -1, g('S'), 0.16);
+    louver('x', x0 + 0.03, z0, z1, 2.45, NW - 0.25, 1, g('W'), 0.16);
+    louver('x', x1 - 0.03, z0, z1, 2.45, NW - 0.25, -1, g('E'), 0.16);
+  });
+  battens(-X, 3.33, -30, -Z, NW, 0.32, 1.2); battens(3.33, X, -22, -Z, NW, 0.32, 1.2);
 }
 
 // ---- 本棚 ----
