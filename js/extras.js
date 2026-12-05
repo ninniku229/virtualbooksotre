@@ -179,7 +179,11 @@ function guide(genre) {
 }
 
 // ---- 店主の手書きPOP ----
-function popText(b) { const r = rankOf(b.t); return POP[b.t] || (r >= 0 && r < 10 ? trim(b.d, 40) : ''); }
+// 平台ごとに店主が書いたPOP（data/hiraoki.js の pops）。data/pop.js より優先
+function ownPops() { const o = {}; for (const t of Object.values(A.hiraoki || {})) if (t && t.pops && typeof t.pops === 'object') for (const [k, v] of Object.entries(t.pops)) if (v && String(v).trim()) o[k.trim()] = String(v).trim(); return o; }
+let OWN = {}, PICKED = new Set();
+function pickedPops() { const o = new Set(); for (const t of Object.values(A.hiraoki || {})) if (t && t.pops && typeof t.pops === 'object') Object.keys(t.pops).forEach(k => o.add(k.trim())); return o; }
+function popText(b) { const r = rankOf(b.t); return OWN[b.t] || POP[b.t] || ((r >= 0 && r < 10) || PICKED.has(b.t) ? trim(b.d, 40) : ''); }
 function popHead(b) { const r = rankOf(b.t); return RAKUTEN && r >= 0 ? `楽天ブックス売れ筋 ${r + 1}位` : '店主のひとこと'; }
 function wrap(g, text, maxW) {
   const lines = []; let line = '';
@@ -203,12 +207,15 @@ function pops() {
   const paper = new THREE.MeshLambertMaterial({color: 0xfff6dc}), clip = new THREE.MeshLambertMaterial({color: 0x4a4038});
   // 平台ごとに本をまとめて、POPのある本・ランキング上位の本から3冊まで
   const groups = [];
-  for (const m of feats) { if (!m.userData.flat) continue; let g = groups.find(g => Math.abs(g.y - m.userData.y0) < 0.5 && Math.hypot(g.x - m.position.x, g.z - m.position.z) < 2.2); if (!g) groups.push(g = {x: m.position.x, z: m.position.z, y: m.userData.y0, list: []}); g.list.push(m); }
+  for (const m of feats) { if (!m.userData.flat) continue; let g = groups.find(g => g.table === m.userData.table && Math.abs(g.y - m.userData.y0) < 0.5 && Math.hypot(g.x - m.position.x, g.z - m.position.z) < 2.2); if (!g) groups.push(g = {x: m.position.x, z: m.position.z, y: m.userData.y0, table: m.userData.table, list: []}); g.list.push(m); }
   for (const g of groups) {
     g.x = g.list.reduce((s, m) => s + m.position.x, 0) / g.list.length; g.z = g.list.reduce((s, m) => s + m.position.z, 0) / g.list.length;
     const score = m => { const b = m.userData.bk, r = rankOf(b.t); return (POP[b.t] ? 20 : 0) + (r >= 0 ? 10 - r : -99); };
-    const seen = new Set();
-    g.list.filter(m => popText(m.userData.bk)).sort((a, b) => score(b) - score(a)).filter(m => !seen.has(m.userData.bk.t) && seen.add(m.userData.bk.t)).slice(0, 3).forEach(m => {
+    const seen = new Set(), cfg = (A.hiraoki || {})[g.table] || {}, own = cfg.pops && typeof cfg.pops === 'object' ? Object.keys(cfg.pops).map(k => k.trim()) : [];
+    // 店主がPOPを置く本を選んでいればその本に（書いた順に3枚まで）、'なし' ならPOPを置かない、どちらでもなければ今まで通り自動で選ぶ
+    const chosen = cfg.pops === 'なし' ? [] : own.length ? own.map(t => g.list.find(m => m.userData.bk.t === t)).filter(m => m && popText(m.userData.bk))
+      : g.list.filter(m => popText(m.userData.bk)).sort((a, b) => score(b) - score(a));
+    chosen.filter(m => !seen.has(m.userData.bk.t) && seen.add(m.userData.bk.t)).slice(0, 3).forEach(m => {
       // 本の上には置かず、平台のふちにクリップで留めて、お客さん側へ垂らす
       const bk = m.userData.bk, dz = m.position.z - g.z, out = Math.sign(dz) || 1, edge = g.z + out * 2 * Math.abs(dz), top = m.userData.y0 - 0.025;
       const pivot = new THREE.Group(), hang = new THREE.Group(); pivot.add(hang);
@@ -233,10 +240,10 @@ function panelExtras(b) {
 K.talkButtons.push(['今の気分で選んでもらう', openMood]);
 K.panelHooks.push(panelExtras);
 K.ready(api => {
-  A = api;
+  A = api; OWN = ownPops(); PICKED = pickedPops();
   corner();
   // 手書き風の文字が読み込めてからPOPを描く（読み込めなければふつうの文字で）
-  const all = Object.values(POP).join('') + A.RANKING.map(b => b.d).join('') + '店主のひとこと楽天ブックス売れ筋位0123456789';
+  const all = Object.values(POP).join('') + Object.values(OWN).join('') + A.RANKING.map(b => b.d).join('') + '店主のひとこと楽天ブックス売れ筋位0123456789';
   fontReady.then(() => document.fonts ? Promise.race([document.fonts.load('400 29px Yomogi', all), new Promise(r => setTimeout(r, 2500))]) : 0).catch(() => {}).then(pops);
 });
 })();
