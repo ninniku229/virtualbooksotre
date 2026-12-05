@@ -15,12 +15,22 @@
 
   // ページを開くたびに作る使い捨ての番号（保存しないので、次に来たときは別人扱い）
   const ID = 'v' + Math.random().toString(36).slice(2, 12);
+  // 調子を見るとき: URLの最後に ?visitors=debug を付けて開くと、左下に接続の状態が出ます
+  const DEBUG = /[?&]visitors=debug/.test(location.search);
+  let dbgBox = null;
+  const say = msg => {
+    console.info('[visitors] ' + msg);
+    if (!DEBUG) return;
+    if (!dbgBox) { dbgBox = document.createElement('div'); dbgBox.style.cssText = 'position:fixed;left:12px;bottom:60px;z-index:9;max-width:80vw;padding:8px 12px;border-radius:8px;background:rgba(43,33,24,.85);color:#fff;font:13px/1.5 sans-serif;white-space:pre-wrap'; document.body.appendChild(dbgBox); }
+    dbgBox.textContent = (dbgBox.textContent ? dbgBox.textContent + '\n' : '') + new Date().toLocaleTimeString() + ' ' + msg;
+  };
+  say('準備中');
   const getToken = () => fetch(TOKEN_URL + '?id=' + ID, {cache: 'no-store'}).then(r => { if (!r.ok) throw new Error('token ' + r.status); return r.json(); });
   const loadSDK = () => window.Ably ? Promise.resolve() : new Promise((ok, ng) => { const s = document.createElement('script'); s.src = SDK_URL; s.onload = ok; s.onerror = ng; document.head.appendChild(s); });
   const waitShop = () => new Promise(ok => { const t = () => window.SHOP3D ? ok(window.SHOP3D) : setTimeout(t, 200); t(); });
 
   // 鍵が設定されているか先に確かめてから、配信サービスのプログラムを読み込む
-  getToken().then(first => loadSDK().then(waitShop).then(S => start(S, first))).catch(() => {});
+  getToken().then(first => loadSDK().then(waitShop).then(S => start(S, first))).catch(e => say('停止中: ' + (e && e.message || e)));
 
   function start(S, first) {
     const THREE = window.THREE;
@@ -60,9 +70,10 @@
     chip.className = 'hbtn'; chip.style.cssText = 'display:none;align-items:center;cursor:default';
     chip.setAttribute('aria-live', 'polite'); chip.title = 'いまお店にいる人数（あなたを含む）';
     const hud = document.querySelector('.hud-r'); if (hud) hud.prepend(chip);
-    const count = () => { const n = people.size + 1; chip.textContent = '店内 ' + n + '人'; chip.style.display = n > 1 ? 'inline-flex' : 'none'; };
+    const count = () => { const n = people.size + 1; chip.textContent = '店内 ' + n + '人'; chip.style.display = 'inline-flex'; };
 
     let firstToken = first;
+    say('通行証OK・配信プログラムを読み込みました');
     const ably = new window.Ably.Realtime({
       authCallback: (_, cb) => { const t = firstToken; firstToken = null; (t ? Promise.resolve(t) : getToken()).then(r => cb(null, r), e => cb(String(e), null)); },
       clientId: ID, echoMessages: false,
@@ -88,13 +99,14 @@
     const join = () => {
       ch.presence.enter(mine()).then(() => ch.presence.get()).then(list => {
         for (const m of list) if (m.clientId !== me) { ensure(m.clientId); place(m.clientId, m.data); }
-        ready = true; count(); send(true);
-      }).catch(() => {});
+        ready = true; count(); send(true); say('入店しました（ほかに ' + people.size + '人）');
+      }).catch(e => say('入店できませんでした: ' + (e && e.message)));
     };
-    ably.connection.on('connected', join);
+    ably.connection.on('connected', () => { say('Ablyにつながりました'); join(); });
+    ably.connection.on('suspended', st => say('つながりにくい状態です: ' + (st && st.reason && st.reason.message)));
     ably.connection.on('disconnected', () => { ready = false; });
     ably.connection.on('closed', () => { ready = false; for (const id of [...people.keys()]) drop(id); count(); });
-    ably.connection.on('failed', () => { ready = false; for (const id of [...people.keys()]) drop(id); chip.remove(); });
+    ably.connection.on('failed', st => { say('接続できませんでした: ' + (st && st.reason && st.reason.message)); ready = false; for (const id of [...people.keys()]) drop(id); chip.remove(); });
 
     // タブを裏にしたらしばらくして退店、戻ったら再入店
     let hideT = 0;
