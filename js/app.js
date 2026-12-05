@@ -784,6 +784,7 @@ function loop(now) {
   cam.position.y += (gy + 1.6 - cam.position.y) * Math.min(1, dt * 12);
   const lv = gy > 2.2 ? 1 : 0; if (lv !== lvShown) { lvShown = lv; $('f1').classList.toggle('on', !lv); $('f2').classList.toggle('on', !!lv); }
   updateNPC(dt, now); updateExplore(dt, now);
+  for (const f of SHOP3D.onFrame) f(dt, now);
   if (talking && (talking.g.position.distanceTo(cam.position) > 5)) closeTalk();
   if (now - rankAt > 6000) { rankAt = now; rankPage = (rankPage + 1) % 3; drawRank(); }
   if (handle && spinUntil > now) handle.rotation.z += dt * 14;
@@ -792,6 +793,8 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
+// 別ファイルの機能（js/visitors.js など）がお店の3D空間に入れるようにする窓口
+const SHOP3D = window.SHOP3D = {scene, cam, FH, onFrame: [], get ground() { return gy; }, get yaw() { return yaw; }};
 (document.fonts ? Promise.race([document.fonts.load('700 30px "Shippori Mincho"'), new Promise(r => setTimeout(r, 2500))]) : Promise.resolve()).then(() => {
   building(); layout(); features(); resize(); $('load').remove(); requestAnimationFrame(loop);
 });
