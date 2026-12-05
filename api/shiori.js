@@ -7,9 +7,8 @@
 //   - しおりは最大 MAX_KEEP 枚。古いものから消え、30日たつと表示されません
 // 保存するのは「しおりの文・棚の場所・日時」だけ。名前やIPアドレスは保存しません。
 import { createHash } from 'node:crypto';
+import { hasRedis, redis, jstDate as today } from './_lib.js';
 
-const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
-const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
 const LIST = 'komorebi:shiori';
 const REPORTS = 'komorebi:shiori:reports';
 const MAX_KEEP = 80;          // 店に残るしおりの最大枚数
@@ -27,23 +26,22 @@ const NG = ['死ね', '氏ね', '殺す', 'ころす', 'コロス', '殺せ', '�
 const flatten = s => s.normalize('NFKC').toLowerCase().replace(/[\s・._\-ー〜~!！?？。、,*＊]/g, '');
 const NG_FLAT = NG.map(flatten);
 
-const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // 日本時間
-const redis = cmds => fetch(URL_.replace(/\/$/, '') + '/pipeline', {
-  method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(cmds),
-}).then(r => { if (!r.ok) throw new Error('redis ' + r.status); return r.json(); });
 
 // 同じサーバーが温まっている間は、Redisに聞かずに断れるものは断る（連打・使いすぎの日）
 let restDay = '';
 const lastPost = new Map();
 
-// しおりの機能が使ったコマンド数を数えながら実行する。上限を超えたら、その日は休み
+// しおりの機能が使ったコマンド数を数えながら実行する。上限を超えたら、その日は休み。
+// 店全体の1日の予算（api/_lib.js の redis()）にも数えるので、どちらかの上限で止まる
 async function run(cmds) {
   const d = today();
   if (restDay === d) throw Object.assign(new Error('rest'), { rest: true });
   const k = 'komorebi:shiori:budget:' + d;
-  const out = await redis([['INCRBY', k, cmds.length + 2], ['EXPIRE', k, 2 * DAY_SEC], ...cmds]);
-  if (Number(out[0].result) > DAILY_BUDGET) restDay = d;
-  return out.slice(2);
+  let res;
+  try { ({ res } = await redis([['INCRBY', k, cmds.length + 4], ['EXPIRE', k, 2 * DAY_SEC], ...cmds])); }
+  catch (e) { if (/budget/.test(e.message)) e.rest = true; throw e; }
+  if (Number(res[0]) > DAILY_BUDGET) restDay = d;
+  return res.slice(2).map(result => ({ result }));
 }
 
 export function clean(raw) {
@@ -62,9 +60,11 @@ const num = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) && n
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  if (!URL_ || !TOKEN) return res.status(503).json({ error: 'not configured' });
+  if (!hasRedis) return res.status(503).json({ error: 'not configured' });
   try {
     if (req.method === 'GET') {
+      // ?付きのURLでキャッシュをすり抜けて回数を増やされないように断る
+      if (String(req.url || '').includes('?')) return res.status(400).json({ error: 'no query' });
       const [list, rep] = await run([['LRANGE', LIST, 0, MAX_KEEP - 1], ['HGETALL', REPORTS]]);
       const r = {}, a = rep.result || [];
       for (let i = 0; i < a.length; i += 2) r[a[i]] = Number(a[i + 1]);
