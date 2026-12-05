@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>平台とPOPを選ぶ（店主用） | こもれび書店</title>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@700&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--ink:#2b2118;--dim:#6e5c48;--line:#dccab0;--acc:#b0432f}
+*{box-sizing:border-box}
+body{margin:0;background:#f6f1e8;color:var(--ink);font:15px/1.7 "Zen Kaku Gothic New",system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:32px 16px 80px}
+h1{font:700 30px/1.2 "Shippori Mincho",serif;margin:0 0 6px}
+h2{font:700 20px/1.3 "Shippori Mincho",serif;margin:0}
+.dim{color:var(--dim);font-size:13px}
+.card{background:#fffdf8;border:1px solid var(--line);border-radius:12px;padding:16px;margin:18px 0}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.row{display:grid;grid-template-columns:28px minmax(0,1fr) auto minmax(0,1.3fr);gap:8px;align-items:center;padding:5px 0;border-top:1px dashed #eee2cc}
+.row label{white-space:nowrap;font-size:13px}
+select,input[type=text]{width:100%;min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}
+input[type=text]:disabled{background:#f3eee5;color:#aaa}
+.btn{display:inline-flex;align-items:center;min-height:42px;padding:0 16px;border:0;border-radius:10px;background:var(--ink);color:#fbf6ec;font:700 14px inherit;font-family:inherit;cursor:pointer;text-decoration:none}
+.btn.sub{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.btn.small{min-height:32px;padding:0 10px;font-size:12px}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:#eee2cc;color:var(--dim)}
+.tag.own{background:#f6d9cf;color:var(--acc)}
+.bar{position:sticky;bottom:0;background:#f6f1e8ee;border-top:1px solid var(--line);padding:12px 0;display:flex;gap:8px;flex-wrap:wrap}
+ol li{margin:4px 0}
+textarea{width:100%;height:220px;font:12px/1.5 ui-monospace,monospace;border:1px solid var(--line);border-radius:8px;padding:8px}
+#msg{color:var(--acc);font-weight:700;min-height:1.5em}
+@media (max-width:600px){.row{grid-template-columns:24px 1fr;}.row label{grid-column:2}.row input[type=text]{grid-column:2}}
+</style>
+</head>
+<body>
+<main>
+<h1>平台とPOPを選ぶ</h1>
+<p class="dim">店主用のページです。ここで選んでも、すぐにはお店に出ません。「お店でプレビュー」でこの端末だけで確かめてから、下の手順でGitHubに保存すると、みんなのお店に反映されます。</p>
+
+<div id="tables"></div>
+
+<div class="card">
+  <h2>お店に反映する手順</h2>
+  <ol>
+    <li>下の「設定の文章をコピー」を押す</li>
+    <li><a id="ghlink" href="https://github.com/ninniku229/virtualbooksotre/edit/main/data/hiraoki.js" target="_blank" rel="noopener">GitHubの data/hiraoki.js の編集画面</a>を開く</li>
+    <li>中身をぜんぶ消して貼り付け、右上の「Commit changes…」→「Commit changes」を押す</li>
+    <li>1〜2分でお店に反映されます</li>
+  </ol>
+  <textarea id="out" readonly></textarea>
+</div>
+<p id="msg"></p>
+<div class="bar">
+  <button class="btn" id="preview">お店でプレビュー</button>
+  <button class="btn" id="copy">設定の文章をコピー</button>
+  <button class="btn sub" id="loadDraft" hidden>前回の下書きを読み込む</button>
+  <a class="btn sub" href="index.html">お店に戻る</a>
+</div>
+</main>
+
+<script src="data/books.js"></script>
+<script src="data/pop.js"></script>
+<script src="data/hiraoki.js"></script>
+<script>
+(() => {
+// 平台の一覧と「今のまま」の本（js/app.js の displayTable の呼び出しと同じにしてください）
+// 数字の組は [棚の番号, 棚の中の何冊目]（どちらも0から）
+const TABLES = [
+  {name: 'ラウンジの平台', where: '1階、大きな木のそばのラウンジ', def: [[0, 0], [1, 0], [2, 0], [3, 1], [4, 3], [0, 6], [1, 3], [2, 6]]},
+  {name: '入口近くの平台', where: '1階、ラウンジより入口側', def: [[0, 1], [0, 3], [1, 1], [4, 0], [2, 1], [3, 0]]},
+  {name: '小部屋めぐり入口の平台', where: '北の小部屋めぐり、最初の部屋', def: [[1, 1], [2, 2], [3, 2], [4, 1], [0, 4], [1, 5]]},
+  {name: '奥の小部屋の平台', where: '北の小部屋めぐり、奥の部屋', def: [[2, 3], [0, 2], [4, 4], [1, 6], [3, 3], [2, 5]]},
+  {name: '隠し書斎の平台', where: '本棚の扉の奥の隠し書斎', def: [[3, 0], [2, 4], [4, 2], [0, 7]]},
+];
+const BOOKS = window.SHOP_BOOKS || {}, GN = Object.keys(BOOKS), POP = window.SHOP_POP || {};
+const DESC = {}; GN.forEach(g => BOOKS[g].forEach(b => DESC[b.title] = b.desc || ''));
+const KEY = 'komorebi-hiraoki-draft', $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const defTitles = t => t.def.map(([gi, bi]) => GN[gi] && BOOKS[GN[gi]][bi] && BOOKS[GN[gi]][bi].title).filter(Boolean);
+const options = sel => '<option value="">（置かない）</option>' + GN.map(g => `<optgroup label="${esc(g)}">` + BOOKS[g].map(b => `<option${b.title === sel ? ' selected' : ''}>${esc(b.title)}</option>`).join('') + '</optgroup>').join('');
+
+function render(conf) {
+  $('tables').innerHTML = TABLES.map((t, ti) => {
+    const c = conf[t.name] || {}, own = (c.books || []).filter(x => DESC[x] !== undefined), books = own.length ? own : defTitles(t);
+    const pops = c.pops && typeof c.pops === 'object' ? c.pops : {}, none = c.pops === 'なし';
+    const rows = t.def.map((_, i) => { const b = books[i] || '', on = b && Object.prototype.hasOwnProperty.call(pops, b);
+      return `<div class="row"><span class="dim">${i + 1}</span><select data-t="${ti}" class="bk">${options(b)}</select>
+        <label><input type="checkbox" class="pc"${on ? ' checked' : ''}${none ? ' disabled' : ''}> POP</label>
+        <input type="text" class="pt" maxlength="40" value="${on ? esc(pops[b]) : ''}"${on ? '' : ' disabled'}></div>`; }).join('');
+    return `<section class="card" data-t="${ti}"><div class="head"><div><h2>${esc(t.name)}</h2><span class="dim">${esc(t.where)}・${t.def.length}冊まで</span></div>
+      <span class="tag"></span></div>${rows}
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:8px"><label><input type="checkbox" class="nopop"${none ? ' checked' : ''}> この平台にはPOPを置かない</label>
+      <button class="btn sub small reset">今のまま（おまかせ）に戻す</button></div>
+      <p class="dim" style="margin:6px 0 0">POPは3枚まで。チェックした本だけにPOPが立ちます（1つもチェックしなければ今まで通りおまかせ）。ひとことが空なら、data/pop.js の文か本の紹介文を使います。</p></section>`;
+  }).join('');
+  document.querySelectorAll('.row').forEach(updateRow);
+  update();
+}
+function updateRow(r) {
+  const b = r.querySelector('.bk').value, pc = r.querySelector('.pc'), pt = r.querySelector('.pt');
+  if (!b) pc.checked = false;
+  pt.disabled = !pc.checked; pt.placeholder = pc.checked ? (POP[b] || (DESC[b] || '').slice(0, 40) || 'ひとこと') : '';
+}
+function collect() {
+  const conf = {};
+  document.querySelectorAll('section.card').forEach(sec => {
+    const t = TABLES[sec.dataset.t], rows = [...sec.querySelectorAll('.row')], books = rows.map(r => r.querySelector('.bk').value).filter(Boolean);
+    const same = books.join('\n') === defTitles(t).join('\n'), none = sec.querySelector('.nopop').checked, pops = {};
+    if (!none) rows.forEach(r => { const b = r.querySelector('.bk').value; if (b && r.querySelector('.pc').checked) pops[b] = r.querySelector('.pt').value.trim(); });
+    conf[t.name] = {books: same ? [] : books, pops: none ? 'なし' : pops};
+    const own = !same || none || Object.keys(pops).length, tag = sec.querySelector('.tag');
+    tag.textContent = own ? '自分で選んだ' : '今のまま'; tag.className = 'tag' + (own ? ' own' : '');
+  });
+  return conf;
+}
+function fileText(conf) {
+  const str = s => "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
+  const lines = TABLES.map(t => { const c = conf[t.name];
+    const ent = c.pops === 'なし' ? null : Object.entries(c.pops), pops = !ent ? "'なし'" : ent.length ? '{ ' + ent.map(([k, v]) => `${str(k)}: ${str(v)}`).join(', ') + ' }' : '{}';
+    return `  ${str(t.name)}: { books: [${c.books.map(str).join(', ')}], pops: ${pops} },`; });
+  return `// 平台（平置きの本）とPOPを、店主が自分で選ぶための設定
+// ふだんは hiraoki.html（お店のURLのあとに /hiraoki.html）で選んで、出てきた文章をここに丸ごと貼るのがかんたんです。
+//
+// 書き方:
+//   '平台の名前': { books: ['タイトル', ...], pops: { 'タイトル': 'ひとこと', ... } },
+//   books … 平台に置く本。data/books.js の title と同じ文字で。空 [] なら今のまま（おまかせ）。
+//           置ける冊数: ラウンジ8冊／入口近く・小部屋めぐり入口・奥の小部屋 6冊／隠し書斎 4冊（多い分は置かれません）
+//   pops  … POPを立てる本と、そのひとこと（3枚まで）。ひとことが空 '' なら data/pop.js の文か紹介文を使います。
+//           {} なら今のまま（おまかせ）、'なし' ならこの平台にはPOPを置きません。
+// 平台の名前は次の5つです（変えないでください）。書かなかった平台は今のままです。
+window.SHOP_HIRAOKI = {
+${lines.join('\n')}
+};
+`;
+}
+function update() { const conf = collect(); $('out').value = fileText(conf); return conf; }
+
+document.addEventListener('change', e => {
+  const r = e.target.closest('.row'), sec = e.target.closest('section.card');
+  if (r && e.target.classList.contains('pc') && e.target.checked && sec.querySelectorAll('.pc:checked').length > 3) { e.target.checked = false; $('msg').textContent = 'POPは1つの平台に3枚までです'; }
+  if (r) updateRow(r);
+  if (e.target.classList.contains('nopop')) sec.querySelectorAll('.pc').forEach(c => { c.disabled = e.target.checked; if (e.target.checked) c.checked = false; updateRow(c.closest('.row')); });
+  update();
+});
+document.addEventListener('input', e => { if (e.target.classList.contains('pt')) update(); });
+document.addEventListener('click', e => {
+  if (!e.target.classList.contains('reset')) return;
+  const ti = +e.target.closest('section.card').dataset.t, conf = update(); conf[TABLES[ti].name] = {books: [], pops: {}}; render(conf);
+});
+$('preview').addEventListener('click', () => { localStorage.setItem(KEY, JSON.stringify(update())); window.open('index.html?hiraoki=preview', '_blank'); $('msg').textContent = '新しいタブでプレビューを開きました（この端末だけの表示です）'; });
+$('copy').addEventListener('click', () => { const t = $('out').value; localStorage.setItem(KEY, JSON.stringify(update()));
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => $('msg').textContent = 'コピーしました。GitHubの編集画面に貼り付けてください', () => { $('out').select(); document.execCommand('copy'); $('msg').textContent = 'コピーしました'; }); });
+if (localStorage.getItem(KEY)) { $('loadDraft').hidden = false; $('loadDraft').addEventListener('click', () => { try { render(JSON.parse(localStorage.getItem(KEY))); $('msg').textContent = '前回の下書きを読み込みました'; } catch (e) {} }); }
+render(window.SHOP_HIRAOKI || {});
+})();
+</script>
+</body>
+</html>

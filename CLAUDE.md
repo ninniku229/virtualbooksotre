@@ -9,4 +9,5 @@
 - ほかのお客さんの表示は `js/visitors.js`（`window.SHOP3D` フック経由、Ably）。鍵は Vercel の環境変数 `ABLY_API_KEY` だけに置き、ブラウザには `api/visitors-token.js` の短時間トークンだけを渡す。送るのは位置と向きのみ（名前・チャット・保存なし）。設定手順は `SETUP-visitors.md`。
 - 季節の棚 `js/season.js`（`data/events.js`、`?season=MM-DD` で確認）、BGM・環境音 `js/sound.js`（Web Audioで生成。録音素材は使わない）、SNSシェア `js/share.js`（`?book=タイトル` で本を開く）。どれも `window.KOMOREBI` フック経由。
 - 手に取った本の共有も `js/visitors.js`（Ablyで本のタイトルだけ送る。店内の本と一致したときだけ表示）。「今日のお店」は `js/stats.js` + `api/stats.js`（Upstash Redis。環境変数 KV_REST_API_URL / KV_REST_API_TOKEN、未設定ならボタン非表示）。
+- 平台の本とPOPの店主設定は `data/hiraoki.js`（空ならapp.jsの決まった本＝今のまま）。店主は `hiraoki.html` で選んで文章を貼る。`?hiraoki=preview` で下書き確認。平台の名前と冊数を変えたら hiraoki.html の TABLES も直す。
 - オーナーは日本語話者で非エンジニア寄り。変更内容は日本語で短く説明する。

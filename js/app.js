@@ -332,12 +332,20 @@ function table(x, y, z, w, d, h = 0.45) { put(scene, box(w, 0.05, d), oak, x, y 
 function plant(x, y, z, s = 1) { put(scene, new THREE.CylinderGeometry(0.25 * s, 0.2 * s, 0.5 * s, 16), pot, x, y + 0.25 * s, z); [[0, 1.0, 0, .45], [.2, 1.35, .1, .35], [-.18, 1.3, -.12, .32]].forEach(([dx, dy, dz, r], i) => put(scene, new THREE.SphereGeometry(r * s, 12, 10), i ? leaf2 : leaf, x + dx * s, y + dy * s, z + dz * s)); block(x - .3 * s, x + .3 * s, z - .3 * s, z + .3 * s, y > 2 ? 1 : 0); }
 const feats = [];
 function coverCanvas(b, col) { const light = parseInt(col.slice(1, 3), 16) > 0xb0; return canvas(300, 420, g => { g.fillStyle = col; g.fillRect(0, 0, 300, 420); g.strokeStyle = light ? '#9a3a2a' : '#d8b46a'; g.lineWidth = 3; g.strokeRect(16, 16, 268, 388); g.fillStyle = light ? '#2b2118' : '#f6eedc'; vText(g, b.t, 190, 50, 46, 300); g.fillStyle = light ? '#9a3a2a' : '#d8b46a'; vText(g, b.a, 90, 200, 24, 180); }); }
-function displayTable(x, y, z, w, d, picks) {
+// 平台に置く本: data/hiraoki.js で店主が選んだ本があればそれを、なければ下の決まった本を置く
+// ?hiraoki=preview のときは hiraoki.html で作った下書き（この端末に保存）を使う
+const HIRA_DRAFT = /[?&]hiraoki=preview/.test(location.search) ? (() => { try { return JSON.parse(localStorage.getItem('komorebi-hiraoki-draft') || 'null'); } catch (e) { return null; } })() : null;
+const HIRAOKI = HIRA_DRAFT || window.SHOP_HIRAOKI || {};
+function findBook(t) { for (let gi = 0; gi < GN.length; gi++) { const bi = GENRES[GN[gi]].findIndex(b => b[0] === String(t).trim()); if (bi >= 0) return [gi, bi]; } return null; }
+function displayTable(name, x, y, z, w, d, def) {
   table(x, y, z, w, d, 0.75);
+  const rots = def.map(() => (rnd() - 0.5) * 0.3); // 並びが変わってもほかの場所の見た目が変わらないよう、乱数は決まった数だけ使う
+  const own = ((HIRAOKI[name] || {}).books || []).map(findBook).filter(Boolean).slice(0, def.length);
+  const picks = own.length ? own : def.filter(([gi, bi]) => GN[gi] && GENRES[GN[gi]][bi]);
   picks.forEach(([gi, bi], i) => { const b = GENRES[GN[gi]][bi], col = PAL[(gi * 5 + bi * 3) % PAL.length], bk = {t: b[0], a: b[1], d: b[2], asin: b[3], genre: GN[gi], col};
     const per = Math.ceil(picks.length / 2), cx = x - w / 2 + (w / per) * (i % per + 0.5), cz = z + (i < per ? -d / 4 : d / 4);
     const m = put(scene, box(0.3, 0.04, 0.42), [pageM, pageM, new THREE.MeshLambertMaterial({map: tex(coverCanvas(bk, col))}), pageM, pageM, pageM], cx, y + 0.8, cz);
-    m.rotation.y = (rnd() - 0.5) * 0.3; m.userData = {bk, flat: true, y0: y + 0.8}; feats.push(m); });
+    m.rotation.y = rots[i]; m.userData = {bk, flat: true, y0: y + 0.8, table: name}; feats.push(m); });
 }
 function tree(x, z) { put(scene, new THREE.CylinderGeometry(0.18, 0.3, 6.5, 12), M(0x8a6a4a), x, 3.25, z); put(scene, new THREE.CylinderGeometry(0.9, 0.8, 0.5, 24), oakD, x, 0.25, z); [[0, 6.6, 0, 1.6], [1, 5.9, .4, 1.2], [-1, 6.0, -.3, 1.25], [.2, 7.4, -.6, 1.1], [-.3, 5.4, .9, 1.0]].forEach(([dx, dy, dz, r], i) => put(scene, new THREE.SphereGeometry(r, 16, 12), i % 2 ? leaf2 : leaf, x + dx, dy, z + dz)); block(x - .9, x + .9, z - .9, z + .9, 0); }
 
@@ -377,8 +385,8 @@ function layout() {
   // 1F: 吹き抜けのラウンジ
   tree(0, -2.8);
   sofa(-2.4, 0, -2.8, Math.PI / 2, fabric); sofa(2.4, 0, -2.8, -Math.PI / 2, fabric);
-  displayTable(0, 0, 2.4, 3.0, 1.3, [[0, 0], [1, 0], [2, 0], [3, 1], [4, 3], [0, 6], [1, 3], [2, 6]]);
-  displayTable(-5, 0, 10, 2.2, 1.1, [[0, 1], [0, 3], [1, 1], [4, 0], [2, 1], [3, 0]]);
+  displayTable('ラウンジの平台', 0, 0, 2.4, 3.0, 1.3, [[0, 0], [1, 0], [2, 0], [3, 1], [4, 3], [0, 6], [1, 3], [2, 6]]);
+  displayTable('入口近くの平台', -5, 0, 10, 2.2, 1.1, [[0, 1], [0, 3], [1, 1], [4, 0], [2, 1], [3, 0]]);
   plant(-3.5, 0, 5.5); plant(3.5, 0, 5.5); plant(3.6, 0, -5.4, 1.2); plant(-3.6, 0, -5.4, 1.2);
   sofa(9.0, 0, -11, -Math.PI / 2, fabric2, 1.6); sofa(9.0, 0, -8.2, -Math.PI / 2, fabric2, 1.6); table(7.8, 0, -9.6, 0.8, 0.8);
   plant(6.8, 0, 0.5); plant(6.8, 0, -1.8);
@@ -415,7 +423,7 @@ function layout() {
   [['A0', 0xf3e2c8], ['A1', 0xffffff], ['A2', 0xe9dcc6], ['B0', 0xf8f0e4], ['B1', 0xf0dcc0], ['B2', 0x5d6d92]].forEach(([k, c]) => floorPlane(...R[k], 0, c));
   // 入口の小部屋: 平台
   roomShelves(...R.A1, 1, true, {S: [DOORS.hallN[0]], W: [DOORS.nA], E: [DOORS.nC]});
-  displayTable(0, 0, -18.2, 2.4, 1.2, [[1, 1], [2, 2], [3, 2], [4, 1], [0, 4], [1, 5]]); rug(0, -18.2, 4.2, 3.0, '#b8603a');
+  displayTable('小部屋めぐり入口の平台', 0, 0, -18.2, 2.4, 1.2, [[1, 1], [2, 2], [3, 2], [4, 1], [0, 4], [1, 5]]); rug(0, -18.2, 4.2, 3.0, '#b8603a');
   // 閲覧室: 長机と緑のランプ
   roomShelves(...R.A2, 2, true, {S: [DOORS.hallN[1]], W: [DOORS.nC]});
   table(6.7, 0, -18.6, 3.6, 1.1, 0.74);
@@ -432,7 +440,7 @@ function layout() {
   const lad = new THREE.Group(); [-0.22, 0.22].forEach(dx => put(lad, box(0.05, 3.4, 0.05), oakD, dx, 1.7, 0)); for (let i = 0; i < 9; i++) put(lad, box(0.44, 0.04, 0.04), oakD, 0, 0.3 + i * 0.36, 0); lad.position.set(-8.9, 0, -25.0); lad.rotation.set(-0.18, Math.PI / 2, 0, 'YXZ'); scene.add(lad); block(-9.5, -8.7, -25.3, -24.7, 0);
   // 奥へ続く小部屋
   roomShelves(...R.B1, 0, true, {W: [DOORS.nB], E: [DOORS.nD]});
-  displayTable(0, 0, -26, 2.2, 1.1, [[2, 3], [0, 2], [4, 4], [1, 6], [3, 3], [2, 5]]); rug(0, -26, 3.6, 2.6, '#3d5a3a');
+  displayTable('奥の小部屋の平台', 0, 0, -26, 2.2, 1.1, [[2, 3], [0, 2], [4, 4], [1, 6], [3, 3], [2, 5]]); rug(0, -26, 3.6, 2.6, '#3d5a3a');
   // 星の小部屋（いちばん奥）
   const navy = M(0x34406a);
   liner(...R.B2, NW, navy, {W: [DOORS.nD]});
@@ -448,7 +456,7 @@ function layout() {
   roomShelves(-22, -12, -21, -Z, 0, 'mid', {S: [[-19.1, -15.6]]});
   rug(-17, -17.8, 5.2, 4.0, '#7a2e2a');
   table(-14.6, 0, -19.4, 1.5, 0.8, 0.75); sofa(-14.6, 0, -17.9, Math.PI, fabric2, 1.0);
-  displayTable(-17.6, 0, -17.6, 1.8, 0.9, [[3, 0], [2, 4], [4, 2], [0, 7]]);
+  displayTable('隠し書斎の平台', -17.6, 0, -17.6, 1.8, 0.9, [[3, 0], [2, 4], [4, 2], [0, 7]]);
   floorLamp(-13.2, 0, -15.3); floorLamp(-20.9, 0, -20.0);
   put(scene, new THREE.SphereGeometry(0.28, 20, 14), M(0x5a8aa8), -20.8, 1.1, -15.6); put(scene, new THREE.CylinderGeometry(0.03, 0.12, 0.85, 10), oakD, -20.8, 0.42, -15.6); block(-21.1, -20.5, -15.9, -15.3, 0);
   sign('店主の書斎', -17, 2.95, -14.15, Math.PI, 1);
@@ -859,11 +867,13 @@ function loop(now) {
 // ---- 追加機能（js/extras.js）とのつなぎ ----
 // extras.js は KOMOREBI.ready(api => …) で店内に物を置いたり、書店員の会話や本のパネルにボタンを足したりできます
 const EXT = window.KOMOREBI = {ready: f => EXT.started ? f(API) : EXT.inits.push(f), started: false, inits: [], talkButtons: [], panelHooks: []};
-const API = EXT.api = {THREE, renderer, scene, cam, blocks, ALL, RANKING, GN, spots, feats, props, FH, put, box, canvas, tex, M, oak, oakD, block, prop, sign, coverCanvas, openPanel, openModal, closeModal, goShelf, esc, DISC, amazonUrl, kindleSearch, $};
+const API = EXT.api = {THREE, renderer, scene, cam, blocks, ALL, RANKING, GN, spots, feats, props, FH, put, box, canvas, tex, M, oak, oakD, block, prop, sign, coverCanvas, openPanel, openModal, closeModal, goShelf, esc, DISC, amazonUrl, kindleSearch, $, hiraoki: HIRAOKI, hiraokiDraft: !!HIRA_DRAFT};
+
+function previewBadge() { const d = document.createElement('div'); d.textContent = '平台の下書きをプレビュー中（この画面だけの表示です）'; d.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:50;background:#b0432f;color:#fff;padding:6px 14px;border-radius:16px;font-size:13px;pointer-events:none'; document.body.appendChild(d); }
 
 // 別ファイルの機能（js/visitors.js など）がお店の3D空間に入れるようにする窓口
 const SHOP3D = window.SHOP3D = {scene, cam, FH, onFrame: [], get ground() { return gy; }, get yaw() { return yaw; }};
 (document.fonts ? Promise.race([document.fonts.load('700 30px "Shippori Mincho"'), new Promise(r => setTimeout(r, 2500))]) : Promise.resolve()).then(() => {
-  building(); layout(); features(); EXT.started = true; EXT.inits.forEach(f => f(API)); resize(); $('load').remove(); requestAnimationFrame(loop);
+  building(); layout(); features(); if (HIRA_DRAFT) previewBadge(); EXT.started = true; EXT.inits.forEach(f => f(API)); resize(); $('load').remove(); requestAnimationFrame(loop);
 });
 }
