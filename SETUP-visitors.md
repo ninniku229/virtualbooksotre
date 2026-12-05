@@ -26,3 +26,12 @@
 - ブラウザ側は Ably の端末用プログラム `@ably/pubsub-device`（v3）を使います。新しい料金体系（MAU）のAblyアカウントでは、古い `ably` パッケージだと接続を断られます（エラー 40168）。
 - 鍵は Ably の Copy ボタンでコピーし、先頭のApp ID（例 `Ncd1eQ.`）の大文字・小文字が変わっていないか確かめてから保存します。`/api/visitors-check` を開くと、Ablyが鍵を受け付けるか確かめられます。
 - 機能を止めたいときは、Vercelの `ABLY_API_KEY` を消して Redeploy します。
+
+## 「今日のお店」（来店者数・人気の棚）の設定（最初に1回だけ）
+
+1. Vercel のプロジェクトで **Storage**（または Marketplace）を開き、**Upstash → Redis** を選んで「Create」/「Install」
+2. 無料プラン（Free）のまま作成し、このプロジェクトにつなぐ（Connect）。環境変数 `KV_REST_API_URL` と `KV_REST_API_TOKEN` は自動で入ります
+3. **Deployments → Redeploy**
+
+- 無料枠は月50万コマンド。来店は1日1回、棚は1回の来店で最大15回、表示は1分ごとのまとめ読みなので、かなり余裕があります。
+- 未設定のあいだは「今日のお店」ボタンが出ないだけで、お店はふつうに動きます。

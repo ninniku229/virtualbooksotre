@@ -94,6 +94,47 @@
     };
 
     ch.subscribe('p', m => place(m.clientId, m.data));
+
+    // ---- 本を指さして共有: 手に取った本が、近くのお客さんの頭の上に光るカードで見える ----
+    // 送るのは店内にある本のタイトルだけ。受け取った側も、店内にある本と一致したときだけ表示する。
+    const SHARE_NEAR = 12, SHARE_MS = 15000;
+    const cards = []; let lastShare = 0, toastEl = null, toastT = 0;
+    const KO = window.KOMOREBI;
+    const findBook = t => KO && KO.api && KO.api.ALL.find(b => b.t === t);
+    if (KO) KO.panelHooks.push(b => {
+      if (!ready || !b || !findBook(b.t)) return;
+      const now = performance.now(); if (now - lastShare < 2000) return; lastShare = now;
+      ch.publish('b', {t: b.t}).catch(() => {});
+    });
+    const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); const gr = g.createRadialGradient(64, 64, 8, 64, 64, 64); gr.addColorStop(0, 'rgba(255,230,150,0.95)'); gr.addColorStop(1, 'rgba(255,230,150,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+    const toast = text => {
+      if (!toastEl) { toastEl = document.createElement('div'); toastEl.setAttribute('aria-live', 'polite'); toastEl.style.cssText = 'position:fixed;left:50%;top:76px;transform:translateX(-50%);max-width:calc(100% - 24px);padding:8px 16px;border-radius:999px;background:rgba(251,247,240,.96);border:1px solid #dccab0;color:#2b2118;font:13px/1.5 "Zen Kaku Gothic New",sans-serif;box-shadow:0 6px 20px rgba(60,40,20,.12);z-index:2;pointer-events:none;transition:opacity .4s'; document.body.appendChild(toastEl); }
+      toastEl.textContent = text; toastEl.style.opacity = '1'; clearTimeout(toastT); toastT = setTimeout(() => { toastEl.style.opacity = '0'; }, 4000);
+    };
+    const dropCard = c => { S.scene.remove(c.g); const pr = KO.api.props; for (const m of [c.card, c.glow]) { const i = pr.indexOf(m); if (i >= 0) pr.splice(i, 1); } c.mat.map.dispose(); c.mat.dispose(); };
+    ch.subscribe('b', m => {
+      const p = people.get(m.clientId), b = m.data && findBook(String(m.data.t || ''));
+      if (!p || !p.placed || !b || !KO.api) return;
+      const o = p.g.position, near = Math.hypot(o.x - S.cam.position.x, o.z - S.cam.position.z);
+      if (near > SHARE_NEAR || Math.abs(o.y - S.ground) > 1) return;
+      for (let i = cards.length - 1; i >= 0; i--) if (cards[i].p === p) { dropCard(cards[i]); cards.splice(i, 1); }
+      const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({map: new THREE.CanvasTexture(KO.api.coverCanvas(b, b.col)), transparent: true});
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.05), new THREE.MeshBasicMaterial({map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}));
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.42), mat); card.position.z = 0.01;
+      g.add(glow, card); S.scene.add(g);
+      KO.api.prop(g, () => KO.api.openPanel(b));
+      cards.push({id: m.clientId, p, g, card, glow, mat, until: performance.now() + SHARE_MS});
+      if (near < 7) toast('近くのお客さんが『' + b.t + '』を手に取りました（光る本をタップで見られます）');
+    });
+    S.onFrame.push(() => {
+      const now = performance.now();
+      for (let i = cards.length - 1; i >= 0; i--) {
+        const c = cards[i];
+        if (now > c.until || people.get(c.id) !== c.p) { dropCard(c); cards.splice(i, 1); continue; }
+        const o = c.p.g.position; c.g.position.set(o.x, o.y + 2.2 + Math.sin(now / 400) * 0.04, o.z); c.g.quaternion.copy(S.cam.quaternion);
+        const left = (c.until - now) / 1000; c.glow.material.opacity = Math.min(1, left) * (0.75 + Math.sin(now / 250) * 0.25); c.mat.opacity = Math.min(1, left);
+      }
+    });
     ch.presence.subscribe('enter', m => { ensure(m.clientId); place(m.clientId, m.data); count(); setTimeout(() => send(true), 300 + Math.random() * 1200); });
     ch.presence.subscribe('leave', m => { drop(m.clientId); count(); });
 
