@@ -1,7 +1,8 @@
 # こもれび書店 — Claude Code 向けメモ
 
 - ビルド不要の静的サイト（three.js r128 を CDN から読み込み）＋ Vercel Function 1つ（`api/cover.js`、楽天の表紙画像を同一オリジンで中継しWebGLテクスチャに使う）。Vercel で `main` を自動公開。
-- 棚データは `data/books.js`（`window.SHOP_SOURCE`, `window.SHOP_BOOKS`）と `data/ranking.js`（`window.SHOP_RANKING`、本オブジェクトの配列。旧形式のタイトル文字列も可）。GitHub Actions（`.github/workflows/update-books.yml`、毎朝6時JST）が `scripts/update-books.mjs` で楽天ブックス書籍検索API（sort=sales）から生成してコミットする。手で編集しない。棚の種類は `scripts/shelves.mjs`。
+- 棚データは `data/books.js`（`window.SHOP_SOURCE`, `window.SHOP_BOOKS`）と `data/ranking.js`（`window.SHOP_RANKING`、本オブジェクトの配列。旧形式のタイトル文字列も可）。GitHub Actions（`.github/workflows/update-books.yml`、毎朝6時JSTと `data/picks.json` 変更時）が `scripts/update-books.mjs` で生成してコミットする。手で編集しない。楽天のSecretsがあれば楽天モード（書籍検索API sort=sales、棚は `scripts/shelves.mjs`）、なければ話題の本モード（`data/picks.json` のISBN→openBD＋Google ブックスで書誌・書影、Amazonへ ISBN-10 の /dp/ リンク）。
+- 話題の本リスト `data/picks.json` は毎週Claudeが見直す: 公開ベストセラー情報（トーハン週間/年間など）を参考に選び、ISBN-13（チェックディジット必須）・タイトル・著者・店主自身の言葉のひとこと（desc、事実に反しない短文）を書く。宗教団体系の出版物や写真集・家計簿などは棚の趣旨に合わせて外してよい。表示上は「店主が選んだ話題の本」で、公式ランキングの転載ではない。
 - 楽天ウェブサービス規約: 楽天データで並べた本の収益化は楽天アフィリエイトのみ（Amazonリンクを付けない）。クレジット「Supported by Rakuten Developers」を表示し続ける。APIキーはGitHub Secretsにだけ置き、リポジトリに書かない。
 - アソシエイトIDは `js/config.js` の `associateTag` の1か所だけ。
 - 全アフィリエイトリンクに `rel="sponsored"` と開示文を保つ。ランキングは楽天データのときだけ「売れ筋」と表示し、手入力のときは「店主おすすめ」と表示する。

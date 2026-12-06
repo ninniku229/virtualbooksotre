@@ -3,8 +3,8 @@ const CFG = window.SHOP_CONFIG || {};
 const ASSOC_TAG = (CFG.associateTag || '').trim();
 const DISC = CFG.disclosure || 'Amazonのアソシエイトとして、当サイトは適格販売により収入を得ています。';
 const GENRES = {};
-const SRC = window.SHOP_SOURCE || {}, RAKUTEN = SRC.name === 'rakuten';
-for (const [g, list] of Object.entries(window.SHOP_BOOKS || {})) GENRES[g] = list.map(b => [b.title, b.author, b.desc || '', (b.asin || '').trim(), {url: b.url || '', img: b.image || '', col: b.color || ''}]);
+const SRC = window.SHOP_SOURCE || {}, RAKUTEN = SRC.name === 'rakuten', PICKS = SRC.name === 'picks';
+for (const [g, list] of Object.entries(window.SHOP_BOOKS || {})) GENRES[g] = list.map(b => [b.title, b.author, b.desc || '', (b.asin || '').trim(), {url: b.url || '', img: b.image || '', col: b.color || '', isbn: b.isbn || ''}]);
 const GN = Object.keys(GENRES);
 const PAL = ['#f2ece0','#1f2f4a','#c9b48a','#7a2e2a','#e8e2d4','#3d5a3a','#d8cdb8','#2f4a6b','#b8603a','#f4f0e6','#5a4a3a','#8aa0a8','#e9dcc0','#2a2a2a'];
 const kindleSearch = q => 'https://www.amazon.co.jp/s?k=' + encodeURIComponent(q) + '&i=digital-text' + (ASSOC_TAG ? '&tag=' + encodeURIComponent(ASSOC_TAG) : '');
@@ -15,8 +15,8 @@ const musicSearch = q => 'https://www.amazon.co.jp/s?k=' + encodeURIComponent(q)
 const amazonUrl = b => b.asin ? 'https://www.amazon.co.jp/dp/' + encodeURIComponent(b.asin) + (ASSOC_TAG ? '?tag=' + encodeURIComponent(ASSOC_TAG) : '') : b.kind === 'cd' ? musicSearch(b.t + ' ' + b.a) : kindleSearch(b.t + ' ' + b.a);
 // 売っている場所: 楽天のデータから来た本は楽天ブックスへ（楽天の規約）、それ以外はAmazonへ
 const buyUrl = b => b.url || amazonUrl(b);
-const buyLabel = b => b.url ? '楽天ブックスで見る' : b.kind === 'cd' ? 'AmazonでCDを見る' : 'AmazonでKindle版を見る';
-const mkBook = (b, g, col) => ({t: b[0], a: b[1], d: b[2], asin: b[3], url: b[4].url, img: b[4].img, col: b[4].col || col, genre: g});
+const buyLabel = b => b.url ? '楽天ブックスで見る' : b.kind === 'cd' ? 'AmazonでCDを見る' : b.isbn ? 'Amazonで見る' : 'AmazonでKindle版を見る';
+const mkBook = (b, g, col) => ({t: b[0], a: b[1], d: b[2], asin: b[3], url: b[4].url, img: b[4].img, col: b[4].col || col, isbn: b[4].isbn, genre: g});
 const FH = 4.5, CEIL = 9, X = 10, Z = 14;
 // 3F（CDコーナー）: メインホールの天井の上。床の高さ F3、天井まで H3
 const F3 = FH * 2, H3 = 4.2;
@@ -551,11 +551,11 @@ const byTitle = t => ALL.find(b => b.t === t) || ((window.KOMOREBI || {}).extraI
 const RANKING = (window.SHOP_RANKING || []).map((r, i) => {
   if (typeof r === 'string') return byTitle(r);
   const hit = byTitle(r.title); if (hit) return hit;
-  const b = mkBook([r.title, r.author, r.desc || '', (r.asin || '').trim(), {url: r.url || '', img: r.image || '', col: r.color || ''}], '売れ筋', PAL[(i * 7) % PAL.length]);
+  const b = mkBook([r.title, r.author, r.desc || '', (r.asin || '').trim(), {url: r.url || '', img: r.image || '', col: r.color || '', isbn: r.isbn || ''}], '売れ筋', PAL[(i * 7) % PAL.length]);
   ALL.push(b); return b;
 }).filter(Boolean);
-const RANK_TITLE = RAKUTEN ? '楽天ブックス 売れ筋ランキング' : '店主おすすめランキング';
-const RANK_LEAD = RAKUTEN ? `楽天ブックスで今売れている順です（${SRC.updated || ''} 更新・毎朝入れ替え）。` : '店主が選んだ順位です。売上の順位ではありません。';
+const RANK_TITLE = RAKUTEN ? '楽天ブックス 売れ筋ランキング' : PICKS ? (SRC.label || '今話題の本') : '店主おすすめランキング';
+const RANK_LEAD = RAKUTEN ? `楽天ブックスで今売れている順です（${SRC.updated || ''} 更新・毎朝入れ替え）。` : PICKS ? `公開されているベストセラー情報をもとに、店主が選んだ話題の本です（${SRC.updated || ''} 更新・毎週入れ替え）。` : '店主が選んだ順位です。売上の順位ではありません。';
 const props = [];
 function prop(obj, action) { obj.traverse(m => { if (m.isMesh) { m.userData.action = action; props.push(m); } }); }
 function screenTex(w, h, draw) { const c = canvas(w, h, draw); const t = tex(c); return new THREE.MeshBasicMaterial({map: t}); }
@@ -578,7 +578,7 @@ function drawRank() {
   const g = rankC.getContext('2d'), w = 1024, h = 576;
   const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#1b2b36'); gr.addColorStop(1, '#2c2219'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
   if (rankPage < 2) {
-    label(g, RANK_TITLE, 48, 62, RAKUTEN ? 42 : 50, '#f6eedc', 'left', 700, '"Shippori Mincho",serif');
+    label(g, RANK_TITLE, 48, 62, RANK_TITLE.length > 10 ? 42 : 50, '#f6eedc', 'left', 700, '"Shippori Mincho",serif');
     label(g, (rankPage ? '6〜10位' : '1〜5位'), w - 48, 66, 24, '#bfae92', 'right', 400);
     g.fillStyle = '#d8b46a'; g.fillRect(48, 104, w - 96, 2);
     RANKING.slice(rankPage * 5, rankPage * 5 + 5).forEach((b, i) => {
@@ -907,6 +907,7 @@ function syncWLBtn() { $('pwl').textContent = cur && WL.some(x => x.t === cur.t)
 $('pwl').addEventListener('click', () => { if (!cur) return; const i = WL.findIndex(x => x.t === cur.t); if (i >= 0) WL.splice(i, 1); else WL.push(byTitle(cur.t) || cur); saveWL(); syncWLBtn(); });
 $('pdisc').textContent = DISC;
 if (RAKUTEN) { $('sub').textContent = `楽天ブックスの売れ筋を毎朝入れ替え（${SRC.updated || ''}）`; $('pcredit').hidden = false; }
+if (PICKS) { $('sub').textContent = `今話題の本を毎週入れ替え（${SRC.updated || ''}）`; $('pcredit').hidden = false; $('pcredit').textContent = '書影: openBD（版元ドットコム）／Google ブックス'; }
 function closePanel() { panel.classList.remove('open'); setHover(null); }
 $('close').addEventListener('click', closePanel);
 $('wl').addEventListener('click', openWishlist);

@@ -1,9 +1,12 @@
-name: 売れ筋の本を毎日入れ替え
+name: 棚の本を入れ替え（話題の本／楽天の売れ筋）
 
 on:
   schedule:
     - cron: '0 21 * * *'   # 毎朝6:00（日本時間）
   workflow_dispatch: {}     # Actions画面の「Run workflow」で手動実行もできます
+  push:                     # 話題の本リストや仕組みを変えたら、すぐ作り直す
+    branches: [main]
+    paths: ['data/picks.json', 'scripts/update-books.mjs', 'scripts/shelves.mjs']
 
 permissions:
   contents: write
@@ -19,7 +22,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - name: 楽天ブックスAPIから取得
+      - name: 本の情報と表紙を集める（楽天のキーがあれば楽天、なければ data/picks.json）
         run: node scripts/update-books.mjs
         env:
           RAKUTEN_APP_ID: ${{ secrets.RAKUTEN_APP_ID }}
@@ -33,4 +36,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/
           git commit -m "本棚を更新 ($(TZ=Asia/Tokyo date +%F))"
+          git pull --rebase --autostash -q || true
           git push
