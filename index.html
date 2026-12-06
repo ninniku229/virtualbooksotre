@@ -82,7 +82,7 @@ html,body{margin:0;height:100%;background:#efe7da;color:var(--ink);font:16px/1.6
 <div id="load">お店をひらいています…</div>
 <canvas id="c" aria-label="3階建ての書店の3D店内"></canvas>
 <div class="sign">
-  <div><h1>こもれび書店</h1><p>本は青空文庫の名作から ・ <a href="about.html" style="color:inherit">このサイトについて</a></p></div>
+  <div><h1>こもれび書店</h1><p><span id="sub">本は青空文庫の名作から</span> ・ <a href="about.html" style="color:inherit">このサイトについて</a></p></div>
   <div class="fl" role="group" aria-label="フロア移動"><button id="f1" class="on">1F</button><button id="f2">2F</button><button id="f3">3F</button></div>
 </div>
 <div class="cross"></div>
@@ -97,9 +97,10 @@ html,body{margin:0;height:100%;background:#efe7da;color:var(--ink);font:16px/1.6
   <p class="ds" id="pdesc"></p>
   <a class="buy" id="pbuy" href="#" target="_blank" rel="noopener sponsored">AmazonでKindle版を見る</a>
   <button class="sbtn" id="pwl" style="width:100%;margin-top:10px">あとで買うリストに入れる</button>
-  <p class="note" id="pnote">購入はAmazonのページで行います。試作のため、リンク先はKindleストアの検索結果です。</p>
+  <p class="note" id="pnote">購入はリンク先のネット書店で行います。</p>
   <p class="note" id="pdisc"></p>
   <p class="note"><a href="about.html" style="color:inherit">このサイトについて・プライバシーポリシー</a></p>
+  <p class="note" id="pcredit" hidden><a href="https://developers.rakuten.com/" target="_blank" rel="noopener" style="color:inherit">Supported by Rakuten Developers</a></p>
 </aside>
 <div class="hud-r"><button class="hbtn" id="wl">あとで買う <span id="wln">0</span></button></div>
 <div id="modal"><div class="card" role="dialog" aria-modal="true"><button class="x" id="mclose" aria-label="閉じる">×</button><div id="mbody"></div></div></div>

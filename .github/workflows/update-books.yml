@@ -1,0 +1,41 @@
+name: 棚の本を入れ替え（話題の本／楽天の売れ筋）
+
+on:
+  schedule:
+    - cron: '0 21 * * *'   # 毎朝6:00（日本時間）
+  workflow_dispatch: {}     # Actions画面の「Run workflow」で手動実行もできます
+  push:                     # 話題の本リストや仕組みを変えたら、すぐ作り直す
+    branches: [main]
+    paths: ['data/picks.json', 'scripts/update-books.mjs', 'scripts/shelves.mjs']
+
+permissions:
+  contents: write
+
+concurrency: update-books
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: 本の情報と表紙を集める（楽天のキーがあれば楽天の売れ筋3000冊、なければ data/picks.json＋openBDの新刊で3000冊）
+        timeout-minutes: 30
+        run: node scripts/update-books.mjs
+        env:
+          RAKUTEN_APP_ID: ${{ secrets.RAKUTEN_APP_ID }}
+          RAKUTEN_ACCESS_KEY: ${{ secrets.RAKUTEN_ACCESS_KEY }}
+          RAKUTEN_AFFILIATE_ID: ${{ secrets.RAKUTEN_AFFILIATE_ID }}
+          SITE_URL: ${{ vars.SITE_URL }}
+      - name: 変わっていればコミット（Vercelが自動で公開し直します）
+        run: |
+          if [ -z "$(git status --porcelain data/ cache/)" ]; then echo "変更なし"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/ cache/
+          git commit -m "本棚を更新 ($(TZ=Asia/Tokyo date +%F))"
+          git pull --rebase --autostash -q || true
+          git push

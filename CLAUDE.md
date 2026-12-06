@@ -1,10 +1,12 @@
 # こもれび書店 — Claude Code 向けメモ
 
-- ビルド不要の静的サイト（three.js r128 を CDN から読み込み）。Vercel で `main` を自動公開。
-- データは `data/books.js`（`window.SHOP_BOOKS`）と `data/ranking.js`（`window.SHOP_RANKING`）。設定は `js/config.js`（`window.SHOP_CONFIG`）。fetch を使わないので `file://` でも動く。
-- アソシエイトIDは `js/config.js` の `associateTag` の1か所だけ。他の場所にIDを書かない。
-- `ranking.js` のタイトルは `books.js` の `title` と完全一致が必要（一致しないものは表示から外れる）。
-- ランキングは「店主おすすめ」表記。売上順位に見える文言にしない。全Amazonリンクに `rel="sponsored"` と開示文を保つ。
+- ビルド不要の静的サイト（three.js r128 を CDN から読み込み）＋ Vercel Function 1つ（`api/cover.js`、楽天の表紙画像を同一オリジンで中継しWebGLテクスチャに使う）。Vercel で `main` を自動公開。
+- 棚データは `data/books.js`（`window.SHOP_SOURCE`, `window.SHOP_BOOKS`）と `data/ranking.js`（`window.SHOP_RANKING`、本オブジェクトの配列。旧形式のタイトル文字列も可）。GitHub Actions（`.github/workflows/update-books.yml`、毎朝6時JSTと `data/picks.json` 変更時）が `scripts/update-books.mjs` で生成してコミットする。手で編集しない。楽天のSecretsがあれば楽天モード（書籍検索API sort=sales、棚は `scripts/shelves.mjs`）、なければ話題の本モード（`data/picks.json` のISBN→openBD＋Google ブックスで書誌・書影、Amazonへ ISBN-10 の /dp/ リンク。残りは openBD coverage の後ろから新刊を集めCコードで棚分けして合計約3000冊、週1で作り直し `cache/filler.json`）。冊数は `scripts/shelves.mjs` の count。表紙の色は `cache/colors.json` にキャッシュ。
+- 店内の棚は `js/app.js` の `allocateShelves()` が全段（約440段）にジャンルと本を重複なく割り振る（平台の本 `TABLE_T` は除く。本が段数×5冊未満なら試作用に繰り返して埋める）。背表紙・面陳の絵は近くの段だけ `updateShelfRows()` で描き、遠くはジャンル共通の絵。表紙は cover.openbd.jp は直接、それ以外は `/api/cover` 経由（CDN 30日キャッシュ）。
+- 話題の本リスト `data/picks.json` は毎週Claudeが見直す: 公開ベストセラー情報（トーハン週間/年間など）を参考に選び、ISBN-13（チェックディジット必須）・タイトル・著者・店主自身の言葉のひとこと（desc、事実に反しない短文）を書く。宗教団体系の出版物や写真集・家計簿などは棚の趣旨に合わせて外してよい。表示上は「店主が選んだ話題の本」で、公式ランキングの転載ではない。
+- 楽天ウェブサービス規約: 楽天データで並べた本の収益化は楽天アフィリエイトのみ（Amazonリンクを付けない）。クレジット「Supported by Rakuten Developers」を表示し続ける。APIキーはGitHub Secretsにだけ置き、リポジトリに書かない。
+- アソシエイトIDは `js/config.js` の `associateTag` の1か所だけ。
+- 全アフィリエイトリンクに `rel="sponsored"` と開示文を保つ。ランキングは楽天データのときだけ「売れ筋」と表示し、手入力のときは「店主おすすめ」と表示する。
 - 試し読み・気分診断・POPは `js/extras.js`（`app.js` の `window.KOMOREBI` フック経由）。データは `data/pop.js` / `data/mood.js` / `data/tachiyomi-list.js`。`data/tachiyomi.js` は Actions（update-tachiyomi.yml）が青空文庫から自動生成するので手で直さない。試し読み本文は著作権の切れた青空文庫作品だけにする。
 - ほかのお客さんの表示は `js/visitors.js`（`window.SHOP3D` フック経由、Ably）。鍵は Vercel の環境変数 `ABLY_API_KEY` だけに置き、ブラウザには `api/visitors-token.js` の短時間トークンだけを渡す。送るのは位置と向きのみ（名前・チャット・保存なし）。設定手順は `SETUP-visitors.md`。
 - 季節の棚 `js/season.js`（`data/events.js`、`?season=MM-DD` で確認）、BGM・環境音 `js/sound.js`（Web Audioで生成。録音素材は使わない）、SNSシェア `js/share.js`（`?book=タイトル` で本を開く）。どれも `window.KOMOREBI` フック経由。
