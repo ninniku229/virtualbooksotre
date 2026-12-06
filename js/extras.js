@@ -115,19 +115,20 @@ function cornerSign() {
 }
 function corner() {
   const {THREE, scene, put, box, tex, M, oakD, block, prop} = A;
-  // 立て看板（1F ラウンジ東、窓際のソファの手前）
-  const easel = new THREE.Group(), x = 6.9, z = -6.9;
+  // 立て看板（ボックス席の手前。場所は js/app.js の PLACES.corner）
+  const C = (A.PLACES || {}).corner || {easel: [6.9, -6.9, -0.93], stack: [7.8, 0, -9.6]};
+  const easel = new THREE.Group(), [x, z, ry] = C.easel;
   const board = put(easel, box(0.84, 1.12, 0.04), [oakD, oakD, oakD, oakD, new THREE.MeshLambertMaterial({map: tex(cornerSign())}), oakD], 0, 0.95, 0);
   board.rotation.x = -0.12;
   [-0.36, 0.36].forEach(dx => { const l = put(easel, box(0.05, 1.5, 0.05), oakD, dx, 0.72, -0.08); l.rotation.x = -0.12; });
   const back = put(easel, box(0.05, 1.4, 0.05), oakD, 0, 0.68, -0.32); back.rotation.x = 0.35;
-  easel.position.set(x, 0, z); easel.rotation.y = -0.93; scene.add(easel); block(x - 0.4, x + 0.4, z - 0.4, z + 0.4, 0); prop(easel, openCorner);
+  easel.position.set(x, 0, z); easel.rotation.y = ry; scene.add(easel); block(x - 0.4, x + 0.4, z - 0.4, z + 0.4, 0); prop(easel, openCorner);
   // ソファの間のテーブルに、ひらいた本と本の山
   const stack = new THREE.Group(), cols = [0x7a2e2a, 0x2f4a6b, 0x3d5a3a, 0xc9b48a];
   cols.forEach((c, i) => { const b = put(stack, box(0.26 - i * 0.01, 0.045, 0.36 - i * 0.012), M(c), 0.12, 0.5 + i * 0.046, -0.12); b.rotation.y = (i % 2 ? 0.12 : -0.08); });
   const pg = M(0xfaf4e4);
   [-1, 1].forEach(s => { const p = put(stack, box(0.2, 0.012, 0.28), pg, -0.12 + s * 0.1, 0.483, 0.16); p.rotation.z = s * -0.06; });
-  stack.position.set(7.8, 0, -9.6); scene.add(stack); prop(stack, openCorner);
+  stack.position.set(...C.stack); scene.add(stack); prop(stack, openCorner);
 }
 
 // ---- 書店員の気分診断 ----
@@ -207,7 +208,7 @@ function pops() {
   const paper = new THREE.MeshLambertMaterial({color: 0xfff6dc}), clip = new THREE.MeshLambertMaterial({color: 0x4a4038});
   // 平台ごとに本をまとめて、POPのある本・ランキング上位の本から3冊まで
   const groups = [];
-  for (const m of feats) { if (!m.userData.flat) continue; let g = groups.find(g => g.table === m.userData.table && Math.abs(g.y - m.userData.y0) < 0.5 && Math.hypot(g.x - m.position.x, g.z - m.position.z) < 2.2); if (!g) groups.push(g = {x: m.position.x, z: m.position.z, y: m.userData.y0, table: m.userData.table, list: []}); g.list.push(m); }
+  for (const m of feats) { if (!m.userData.flat || m.userData.noPop) continue; let g = groups.find(g => g.table === m.userData.table && Math.abs(g.y - m.userData.y0) < 0.5 && Math.hypot(g.x - m.position.x, g.z - m.position.z) < 2.2); if (!g) groups.push(g = {x: m.position.x, z: m.position.z, y: m.userData.y0, table: m.userData.table, list: []}); g.list.push(m); }
   for (const g of groups) {
     g.x = g.list.reduce((s, m) => s + m.position.x, 0) / g.list.length; g.z = g.list.reduce((s, m) => s + m.position.z, 0) / g.list.length;
     const score = m => { const b = m.userData.bk, r = rankOf(b.t); return (POP[b.t] ? 20 : 0) + (r >= 0 ? 10 - r : -99); };
