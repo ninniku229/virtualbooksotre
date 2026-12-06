@@ -148,6 +148,7 @@ async function googleCover(s13) {
 // ---- openBD の新刊で棚を埋める ----
 // openBD に登録された本（版元ドットコムの会員出版社など）のうち、表紙があって最近出た本を、Cコードで棚に分ける。
 // 売れ筋の順位ではないので、店内では「新刊」として扱う。重いので週1回だけ作り直し、ほかの日は cache/filler.json を使う。
+const FILLER_V = 2; // 集め方を変えたら上げる（古いおぼえを使わず作り直す）
 const NG = /成人|アダルト|官能|R-?18|18禁|写真集/;
 function pubYm(s) { const d = String(s || '').replace(/\D/g, ''); return d.length >= 6 ? +d.slice(0, 6) : 0; }
 function ccode(d) { const sub = d?.onix?.DescriptiveDetail?.Subject || []; const c = sub.find(x => x.SubjectSchemeIdentifier === '78'); return c ? clean(c.SubjectCode) : ''; }
@@ -155,19 +156,29 @@ async function openbdFiller(need, taken) {
   const total = Object.values(need).reduce((a, n) => a + n, 0);
   if (!total) return {};
   const old = readJSON('cache/filler.json', null);
-  const fresh = old && old.books && (Date.parse(today) - Date.parse(old.updated)) < 7 * 864e5 && !process.env.FORCE_FILLER;
+  const fresh = old && old.v === FILLER_V && old.books && (Date.parse(today) - Date.parse(old.updated)) < 7 * 864e5 && !process.env.FORCE_FILLER;
   let pool0 = null;
   if (fresh) pool0 = old.books;
   else {
-    try { pool0 = await scanOpenbd(need); writeJSON('cache/filler.json', { updated: today, books: pool0 }); }
+    try { pool0 = await scanOpenbd(need); writeJSON('cache/filler.json', { v: FILLER_V, updated: today, books: pool0 }); }
     catch (e) { console.warn('openBD の新刊を集められませんでした。前回の分を使います:', e.message); pool0 = old?.books || {}; }
   }
   const out = {};
   for (const [shelf, n] of Object.entries(need)) {
     out[shelf] = (pool0[shelf] || []).filter(b => !taken.has(b.isbn) && !taken.has(b.title)).slice(0, n);
     out[shelf].forEach(b => { taken.add(b.isbn); taken.add(b.title); });
-    console.log(`${shelf}（openBDの新刊）: ${out[shelf].length}冊 / 必要 ${n}冊${fresh ? '（今週分を再利用）' : ''}`);
   }
+  // 新刊が足りない棚（ビジネスなど）の分は、ほかの棚の新刊を多めに並べて合計を保つ
+  let lack = Object.entries(need).reduce((a, [k, n]) => a + n - out[k].length, 0);
+  for (let more = true; lack > 0 && more;) {
+    more = false;
+    for (const shelf of Object.keys(need)) {
+      if (lack <= 0) break;
+      const b = (pool0[shelf] || []).find(x => !taken.has(x.isbn) && !taken.has(x.title)); if (!b) continue;
+      out[shelf].push(b); taken.add(b.isbn); taken.add(b.title); lack--; more = true;
+    }
+  }
+  for (const [shelf, n] of Object.entries(need)) console.log(`${shelf}（openBDの新刊）: ${out[shelf].length}冊 / 目安 ${n}冊${fresh ? '（今週分を再利用）' : ''}`);
   return out;
 }
 async function scanOpenbd(need) {
@@ -175,13 +186,14 @@ async function scanOpenbd(need) {
   const cov = process.env.OPENBD_COVERAGE || 'https://api.openbd.jp/v1/coverage';
   const res = await fetch(cov); if (!res.ok) throw new Error(`coverage ${res.status}`);
   const all = (await res.json()).filter(s => /^9784\d{9}$/.test(s));
-  const now = pubYm(today), d0 = new Date(today); d0.setMonth(d0.getMonth() - 18);
-  const from = pubYm(d0.toISOString()), until = now + (now % 100 === 12 ? 89 : 1); // 18か月前〜来月
+  const now = pubYm(today), d0 = new Date(today); d0.setMonth(d0.getMonth() - 60);
+  const from = pubYm(d0.toISOString()), until = now + (now % 100 === 12 ? 89 : 1); // 5年前〜来月（新しい順に使う）
   const cand = {}; for (const k of Object.keys(need)) cand[k] = [];
-  const enough = () => Object.entries(need).every(([k, n]) => cand[k].length >= n * 1.2 + 10);
-  // coverage は登録順に並ぶので、新しく登録された本（後ろ）から1000冊ずつ見る。最大で12万冊ぶん
+  const totalNeed = Object.values(need).reduce((a, n) => a + n, 0);
+  const enough = () => Object.values(cand).reduce((a, l) => a + l.length, 0) >= totalNeed * 1.3 && Object.entries(need).every(([k, n]) => cand[k].length >= Math.min(n, 150));
+  // coverage の後ろ（新しく登録された本）から1000冊ずつ見る。最大で30万冊ぶん
   const seenTitle = new Set();
-  for (let end = all.length, step = 0; end > 0 && step < 120 && !enough(); end -= 1000, step++) {
+  for (let end = all.length, step = 0; end > 0 && step < 300 && !enough(); end -= 1000, step++) {
     const chunk = all.slice(Math.max(0, end - 1000), end);
     let arr = [];
     try {
@@ -200,9 +212,13 @@ async function scanOpenbd(need) {
     }
     await sleep(700);
   }
+  // 棚ごとの冊数を決める。新刊が足りない棚の分は、余っている棚に回す
+  const alloc = {}; let lack = 0;
+  for (const [k, n] of Object.entries(need)) { alloc[k] = Math.min(n, cand[k].length); lack += n - alloc[k]; }
+  for (let more = true; lack > 0 && more;) { more = false; for (const k of Object.keys(need)) if (lack > 0 && cand[k].length > alloc[k]) { alloc[k]++; lack--; more = true; } }
   const out = {};
-  for (const [shelf, n] of Object.entries(need)) {
-    const list = cand[shelf].sort((a, b) => b.ym - a.ym).slice(0, Math.ceil(n * 1.2) + 10);
+  for (const [shelf] of Object.entries(need)) {
+    const n = alloc[shelf], list = cand[shelf].sort((a, b) => b.ym - a.ym).slice(0, Math.ceil(n * 1.1) + 10);
     const books = await pool(list, async ({ sm, d }) => {
       const image = clean(sm.cover), color = await colorOf(image); if (!color) return null;
       const s13 = digits(sm.isbn), ym = pubYm(sm.pubdate); if (!validIsbn13(s13)) return null;
@@ -213,7 +229,7 @@ async function scanOpenbd(need) {
         asin: isbn10(s13), image, color, isbn: s13,
       };
     });
-    out[shelf] = books.filter(Boolean).slice(0, n);
+    out[shelf] = books.filter(Boolean); // 余りは openbdFiller で足りない棚の穴埋めに使う
   }
   return out;
 }
