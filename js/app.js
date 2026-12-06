@@ -345,22 +345,30 @@ function coverImage(b, cb) {
   if (!e) { e = {img: null, ok: false, cbs: []}; imgCache.set(b.img, e); coverLoad(b.img, im => { e.img = im; e.ok = true; e.cbs.forEach(f => f(im)); e.cbs = []; }); if (imgCache.size > 400) imgCache.delete(imgCache.keys().next().value); }
   if (e.ok) cb(e.img); else e.cbs.push(cb);
 }
-function buildRowTex(rec) {
-  const sc = COARSE ? 0.5 : 0.75, c = document.createElement('canvas'); c.width = CW * sc; c.height = CH * sc;
+function buildRowTex(rec, hi) {
+  const sc = hi ? (COARSE ? 1 : 1.5) : COARSE ? 0.5 : 0.75, c = document.createElement('canvas'); c.width = CW * sc; c.height = CH * sc;
   const g = c.getContext('2d'); g.scale(sc, sc);
   for (const sg of rec.segs) spineDraw(g, sg);
-  const t = tex(c); rec.tex = t; rec.mat.map = t; rec.mat.needsUpdate = true;
+  const t = tex(c); rec.tex = t; rec.hi = !!hi; rec.mat.map = t; rec.mat.needsUpdate = true;
   for (const sg of rec.segs) if (sg.face && sg.bk.img) coverImage(sg.bk, img => { if (rec.tex !== t) return; g.drawImage(img, sg.x0, CH - sg.h, sg.x1 - sg.x0, sg.h); t.needsUpdate = true; });
 }
-function dropRowTex(rec) { if (!rec.tex) return; rec.mat.map = farTex(rec.gi); rec.mat.needsUpdate = true; rec.tex.dispose(); rec.tex = null; }
-let rowTick = 0;
+function dropRowTex(rec) { if (!rec.tex) return; rec.mat.map = farTex(rec.gi); rec.mat.needsUpdate = true; rec.tex.dispose(); rec.tex = null; rec.hi = false; }
+let rowTick = 0, hiRows = [];
+const HI_MAX = 6;
 function updateShelfRows(now) {
   if (now - rowTick < 250 || !BROWS.length) return; rowTick = now;
   const p = cam.position, MAX = COARSE ? 30 : 80, DIST = COARSE ? 9 : 13;
   const near = [];
   for (const r of BROWS) { if (!r.segs.length || Math.abs(r.pos.y - p.y) > 3) continue; const d = Math.hypot(r.pos.x - p.x, r.pos.z - p.z); if (d < DIST) near.push([d, r]); }
   near.sort((a, b) => a[0] - b[0]); const want = new Set(near.slice(0, MAX).map(x => x[1]));
-  for (const r of BROWS) if (r.tex && !want.has(r)) dropRowTex(r);
+  // ズーム中は、見ている段（PCはマウスの先、スマホは真ん中）だけ細かい絵に描き直して、表紙や背の文字をくっきりさせる
+  if (zoom > 1.3) {
+    const fp = pick(COARSE ? innerWidth / 2 : focusX, COARSE ? innerHeight / 2 : focusY, Math.min(20, 7 * zoom)), fr = fp && fp.o && BROWS.find(r => r.mat === fp.o.material);
+    if (fr && fr.segs.length) { want.add(fr); if (!fr.hi) { dropRowTex(fr); buildRowTex(fr, true); hiRows = hiRows.filter(r => r !== fr); hiRows.push(fr); } }
+  }
+  while (hiRows.length > HI_MAX) { const r = hiRows.shift(); if (r.hi) dropRowTex(r); }
+  for (const r of hiRows) want.add(r);
+  for (const r of BROWS) if (r.tex && !want.has(r)) { dropRowTex(r); hiRows = hiRows.filter(x => x !== r); }
   let built = 0; for (const r of want) { if (r.tex) continue; buildRowTex(r); if (++built >= (COARSE ? 2 : 4)) break; }
 }
 // 店の棚（段）にジャンルと本を割り当てる。平台に置いた本は棚に置かない（同じ本が2か所に出ないように）
@@ -915,10 +923,11 @@ function releaseAll() {
   clearKeys();
   if (moveStick) { moveStick = null; stick.style.display = 'none'; knob.style.transform = ''; }
   if (drag) { drag = null; cv.style.cursor = ''; }
+  pinch = null; tpos.clear(); pinchRest.clear();
 }
 addEventListener('blur', releaseAll); addEventListener('pagehide', releaseAll); addEventListener('contextmenu', clearKeys);
 document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
-function pick(cx, cy, far = 7) {
+function pick(cx, cy, far = 7 * Math.min(2.5, zoom)) {
   ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, cam); ray.far = far;
   for (const h of ray.intersectObjects([...rows, ...feats, ...occluders, ...props])) {
     const o = h.object;
@@ -947,18 +956,23 @@ const stick = document.getElementById('stick'), knob = stick.firstElementChild;
 cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId);
   const p = {id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now()};
+  if (e.pointerType === 'touch') { tpos.set(e.pointerId, p); if (startPinch(p)) return; }
   if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.4 && !moveStick) { moveStick = {...p, dx: 0, dy: 0}; stick.style.display = 'block'; stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; }
   else drag = p;
 });
 cv.addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch') { const t = tpos.get(e.pointerId); if (t) { t.x = e.clientX; t.y = e.clientY; } if (pinch && (e.pointerId === pinch.a || e.pointerId === pinch.b)) { movePinch(); return; } if (pinchRest.has(e.pointerId)) return; }
   if (moveStick && e.pointerId === moveStick.id) { let dx = e.clientX - moveStick.sx, dy = e.clientY - moveStick.sy; const l = Math.hypot(dx, dy), m = 45; if (l > m) { dx *= m / l; dy *= m / l; } moveStick.dx = dx / m; moveStick.dy = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; return; }
-  if (drag && e.pointerId === drag.id) { yaw -= (e.clientX - drag.x) * 0.0045; pitch = Math.max(-1.3, Math.min(1.3, pitch - (e.clientY - drag.y) * 0.0045)); drag.x = e.clientX; drag.y = e.clientY; cv.style.cursor = 'grabbing'; }
-  else if (e.pointerType === 'mouse') { setHover(pick(e.clientX, e.clientY)); showTip(hovered && hovered.bk, e.clientX, e.clientY); }
+  if (drag && e.pointerId === drag.id) { const k = 0.0045 / zoom; yaw -= (e.clientX - drag.x) * k; pitch = Math.max(-1.3, Math.min(1.3, pitch - (e.clientY - drag.y) * k)); drag.x = e.clientX; drag.y = e.clientY; cv.style.cursor = 'grabbing'; }
+  else if (e.pointerType === 'mouse') { focusX = e.clientX; focusY = e.clientY; setHover(pick(e.clientX, e.clientY)); showTip(hovered && hovered.bk, e.clientX, e.clientY); }
 });
 // スマホでは指が太いので、ちょうどの場所に何もなければ、まわり（約12〜24px）も探す
 function pickNear(x, y, touch) { let p = pick(x, y); if (p || !touch) return p; for (const r of [12, 24]) for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; if ((p = pick(x + Math.cos(a) * r, y + Math.sin(a) * r))) return p; } return null; }
 function tapAt(e) { const p = pickNear(e.clientX, e.clientY, e.pointerType !== 'mouse'); if (p && p.action) { p.action(); return; } if (p) { setHover(p); openPanel(p.bk); } else if (panel.classList.contains('open')) closePanel(); }
 function up(e) {
+  tpos.delete(e.pointerId);
+  if (pinchRest.delete(e.pointerId)) return;
+  if (pinch && (e.pointerId === pinch.a || e.pointerId === pinch.b)) { pinchRest.add(e.pointerId === pinch.a ? pinch.b : pinch.a); pinch = null; return; } // 指を1本はなしても、残りの指では動かさない（急に見回さないように）
   if (moveStick && e.pointerId === moveStick.id) { const ms = moveStick; moveStick = null; stick.style.display = 'none'; knob.style.transform = ''; if (e.type === 'pointerup' && Math.hypot(ms.dx, ms.dy) < 0.15 && performance.now() - ms.t < 400) tapAt(e); return; }
   if (drag && e.pointerId === drag.id) { const tap = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8 && performance.now() - drag.t < 400; drag = null; cv.style.cursor = ''; if (tap && e.type === 'pointerup') tapAt(e); }
 }
@@ -971,7 +985,7 @@ let aimAt = 0, aimBk = null;
 function aimCheck(now) {
   if (!COARSE || now - aimAt < 150) return; aimAt = now;
   const busy = drag || moveStick || panel.classList.contains('open') || $('modal').classList.contains('open');
-  const p = busy ? null : pick(innerWidth / 2, innerHeight / 2, 4), bk = p && p.bk || null;
+  const p = busy ? null : pick(innerWidth / 2, innerHeight / 2, 4 * Math.min(2.5, zoom)), bk = p && p.bk || null;
   if (bk === aimBk) return; aimBk = bk;
   if (!busy) setHover(bk ? p : null);
   if (!bk) { tip.style.display = 'none'; return; }
@@ -1007,14 +1021,65 @@ $('mbody').addEventListener('click', e => {
   else if (t.dataset.rm) { WL = WL.filter(b => b.t !== t.dataset.rm); saveWL(); openWishlist(); }
   else if (t.dataset.gacha) openGacha();
 });
-function goShelf(g) { const s = spots[g]; if (!s) return; cam.position.set(s.x + Math.sin(s.rot) * 2.0, s.y + 1.6, s.z + Math.cos(s.rot) * 2.0); gy = s.y; yaw = s.rot; pitch = 0.05; closeModal(); }
-function go(lv) { if (lv === 2) { cam.position.set(9.0, F3 + 1.6, 8.6); gy = F3; yaw = Math.PI * 0.3; pitch = -0.05; } else if (lv) { cam.position.set(6.8, FH + 1.6, -4.5); gy = FH; yaw = Math.PI * 0.75; pitch = -0.15; } else { cam.position.set(0, 1.6, 12.3); gy = 0; yaw = 0; pitch = 0.08; } }
+function goShelf(g) { const s = spots[g]; if (!s) return; cam.position.set(s.x + Math.sin(s.rot) * 2.0, s.y + 1.6, s.z + Math.cos(s.rot) * 2.0); gy = s.y; yaw = s.rot; pitch = 0.05; setZoom(1, null, null, true); closeModal(); }
+function go(lv) { setZoom(1, null, null, true); if (lv === 2) { cam.position.set(9.0, F3 + 1.6, 8.6); gy = F3; yaw = Math.PI * 0.3; pitch = -0.05; } else if (lv) { cam.position.set(6.8, FH + 1.6, -4.5); gy = FH; yaw = Math.PI * 0.75; pitch = -0.15; } else { cam.position.set(0, 1.6, 12.3); gy = 0; yaw = 0; pitch = 0.08; } }
 $('f1').addEventListener('click', () => go(0)); $('f2').addEventListener('click', () => go(1)); if ($('f3')) $('f3').addEventListener('click', () => go(2));
 
 function hit(x, z, lv) { const r = 0.3, fy = lv * FH; return blocks.some(b => b[4] === lv && x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r) || npcs.some(n => Math.abs(n.g.position.y - fy) < 1 && Math.hypot(n.g.position.x - x, n.g.position.z - z) < 0.5); }
 function tryMove(nx, nz) { const g = groundAt(nx, nz, gy); if (g === null || Math.abs(g - gy) > 0.6 || hit(nx, nz, lvOf(gy))) return false; cam.position.x = nx; cam.position.z = nz; gy = g; return true; }
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.fov = w / h < 0.8 ? 58 : 66; // 縦長のスマホでは少し寄って、棚や本を大きく見せる
-  cam.updateProjectionMatrix(); }
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; applyFov(); }
+// ---- ズーム（PC: ホイール・トラックパッドのピンチ・＋/−キー、スマホ: 2本指のピンチ、どちらも右の＋/−ボタン） ----
+// 画角（fov）を狭めて寄る。歩かずに遠くの棚の本も大きく見られる。マウスや指の真ん中にあるものが動かないように向きも少し直す
+let zoom = 1, zoomT = 1, zAnchor = null, focusX = innerWidth / 2, focusY = innerHeight / 2, pinch = null;
+const ZMAX = 4, tpos = new Map(), pinchRest = new Set();
+const baseFov = () => innerWidth / innerHeight < 0.8 ? 58 : 66; // 縦長のスマホでは少し寄って、棚や本を大きく見せる
+function applyFov() { cam.fov = 2 * Math.atan(Math.tan(baseFov() * Math.PI / 360) / zoom) * 180 / Math.PI; cam.updateProjectionMatrix(); }
+function setZoom(z, x, y, now) { zoomT = Math.max(1, Math.min(ZMAX, z)); zAnchor = x == null ? null : {x, y}; if (now) { zoom = zoomT; applyFov(); syncZoomUI(); } }
+function stepZoom(dt) {
+  if (Math.abs(zoomT - zoom) < 0.002) { if (zoom !== zoomT) { zoom = zoomT; applyFov(); syncZoomUI(); } return; }
+  const t0 = Math.tan(cam.fov * Math.PI / 360);
+  zoom += (zoomT - zoom) * Math.min(1, dt * 14); applyFov();
+  if (zAnchor) { // 寄る前と後で、マウス（指）の下に見えていた方向がずれないように向きを直す
+    const t1 = Math.tan(cam.fov * Math.PI / 360), nx = zAnchor.x / innerWidth * 2 - 1, ny = 1 - zAnchor.y / innerHeight * 2;
+    yaw += Math.atan(nx * t1 * cam.aspect) - Math.atan(nx * t0 * cam.aspect);
+    pitch = Math.max(-1.3, Math.min(1.3, pitch - Math.atan(ny * t1) + Math.atan(ny * t0)));
+  }
+  syncZoomUI();
+}
+function startPinch(p) {
+  // すでに1本目の指があるとき、2本目でピンチにする（歩いている途中の右手は今までどおり見回し）
+  let other = null;
+  if (drag && drag.id !== p.id && tpos.has(drag.id)) { other = drag.id; drag = null; }
+  else if (moveStick && Math.hypot(moveStick.dx, moveStick.dy) < 0.3 && p.t - moveStick.t < 600) { other = moveStick.id; moveStick = null; stick.style.display = 'none'; knob.style.transform = ''; }
+  if (other == null) return false;
+  const a = tpos.get(other); pinch = {a: other, b: p.id, d0: Math.max(20, Math.hypot(a.x - p.x, a.y - p.y)), z0: zoomT};
+  return true;
+}
+function movePinch() {
+  const a = tpos.get(pinch.a), b = tpos.get(pinch.b); if (!a || !b) return;
+  setZoom(pinch.z0 * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d0, (a.x + b.x) / 2, (a.y + b.y) / 2);
+}
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+  setZoom(zoomT * Math.exp(-d * (e.ctrlKey ? 0.012 : 0.0016)), e.clientX, e.clientY); // ctrlKey: トラックパッドのピンチ
+}, {passive: false});
+// Safari（Mac）のトラックパッドのピンチ
+let gz = 1;
+cv.addEventListener('gesturestart', e => { e.preventDefault(); gz = zoomT; });
+cv.addEventListener('gesturechange', e => { e.preventDefault(); if (!pinch && !tpos.size) setZoom(gz * e.scale, e.clientX, e.clientY); });
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey) return;
+  if (e.key === '+' || e.key === '=' || e.key === ';') setZoom(zoomT * 1.4);
+  else if (e.key === '-') setZoom(zoomT / 1.4);
+  else if (e.key === '0') setZoom(1);
+});
+const zui = document.createElement('div'); zui.id = 'zoomui';
+zui.innerHTML = '<button class="hbtn" id="zin" aria-label="ズームイン（寄る）">＋</button><button class="hbtn" id="zout" aria-label="ズームアウト（引く）">－</button><button class="hbtn" id="zreset" aria-label="ズームを戻す">等倍</button>';
+document.body.appendChild(zui);
+$('zin').addEventListener('click', () => setZoom(zoomT * 1.5)); $('zout').addEventListener('click', () => setZoom(zoomT / 1.5)); $('zreset').addEventListener('click', () => setZoom(1));
+function syncZoomUI() { $('zreset').style.display = zoom > 1.04 ? '' : 'none'; $('zreset').textContent = '×' + zoom.toFixed(1) + ' 戻す'; $('zout').disabled = zoomT <= 1; $('zin').disabled = zoomT >= ZMAX; }
+syncZoomUI();
 addEventListener('resize', resize);
 
 let last = performance.now(), lvShown = 0;
@@ -1024,7 +1089,7 @@ function loop(now) {
   let f = 0, s = 0;
   if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1;
   if (keys.KeyD) s += 1; if (keys.KeyA) s -= 1;
-  if (keys.ArrowLeft) yaw += 1.8 * dt; if (keys.ArrowRight) yaw -= 1.8 * dt;
+  if (keys.ArrowLeft) yaw += 1.8 * dt / zoom; if (keys.ArrowRight) yaw -= 1.8 * dt / zoom;
   if (moveStick) { f -= moveStick.dy; s += moveStick.dx; }
   if (f || s) {
     const sp = 3 * dt * (keys.ShiftLeft ? 1.8 : 1), sn = Math.sin(yaw), cs = Math.cos(yaw), p = cam.position;
@@ -1033,6 +1098,7 @@ function loop(now) {
   }
   cam.position.y += (gy + 1.6 - cam.position.y) * Math.min(1, dt * 12);
   const lv = lvOf(gy); if (lv !== lvShown) { lvShown = lv; ['f1', 'f2', 'f3'].forEach((id, i) => $(id) && $(id).classList.toggle('on', lv === i)); }
+  stepZoom(dt);
   updateNPC(dt, now); updateExplore(dt, now);
   for (const f of SHOP3D.onFrame) f(dt, now);
   aimCheck(now);
