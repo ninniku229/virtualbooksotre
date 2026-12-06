@@ -6,19 +6,33 @@
 //   2) 話題の本モード: 楽天のキーがないとき。
 //      data/picks.json（店主＝Claude が毎週えらぶ「今話題の本」のISBNリスト）をもとに、
 //      openBD（版元ドットコム）と Google ブックスから書誌と表紙を集める。購入リンクはAmazon（アソシエイトIDは js/config.js）。
+//      棚が約3000冊になるよう、足りない分は openBD の新刊（表紙のある本）で埋める（週1回入れ替え、cache/filler.json）。
+// 冊数は scripts/shelves.mjs で決めます。表紙の色は cache/colors.json におぼえておき、毎回すべての表紙を取り直さないようにします。
 //
 // 手元で試すとき:
 //   node scripts/update-books.mjs                         … 話題の本モード
 //   RAKUTEN_APP_ID=... RAKUTEN_ACCESS_KEY=... RAKUTEN_AFFILIATE_ID=... SITE_URL=https://xxx.vercel.app node scripts/update-books.mjs
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import jpeg from 'jpeg-js';
-import { SHELVES, BOOKS_PER_SHELF, RANKING_GENRE, RANKING_SIZE } from './shelves.mjs';
+import { SHELVES, RANKING_GENRE, RANKING_SIZE, PICKS_SHELVES, shelfOfCcode } from './shelves.mjs';
 
 const { RAKUTEN_APP_ID, RAKUTEN_ACCESS_KEY, RAKUTEN_AFFILIATE_ID, SITE_URL } = process.env;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const clean = s => String(s || '').replace(/\s+/g, ' ').trim();
 const short = (s, n) => { s = clean(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+const readJSON = (f, d) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return d; } };
+const writeJSON = (f, v) => { mkdirSync('cache', { recursive: true }); writeFileSync(f, JSON.stringify(v)); };
+
+// 表紙の色のおぼえ（URL → 色。'' は「使えない画像」）。3000冊の表紙を毎日取り直さないため
+const COLORS = readJSON('cache/colors.json', {});
+async function colorOf(url) {
+  if (!url) return null;
+  if (url in COLORS) return COLORS[url] || null;
+  const c = await coverColor(url); COLORS[url] = c || ''; return c;
+}
+// 4つずつ並行して処理する（相手のサーバーに負担をかけすぎない）
+async function pool(items, fn, n = 4) { const out = new Array(items.length); let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k], k); } })); return out; }
 
 // 表紙の色を調べて背表紙の色にする（余白の白を除いて、いちばん多い色）
 async function coverColor(url) {
@@ -41,15 +55,21 @@ async function coverColor(url) {
 function writeData(source, books, ranking) {
   const credit = source.name === 'rakuten' ? 'データ提供: 楽天ウェブサービス' : '書誌・書影: openBD（版元ドットコム）／Google ブックス';
   const head = `// このファイルは scripts/update-books.mjs が自動で書き換えます（${today} 更新）。手で直さないでください。\n// ${credit}\n`;
-  writeFileSync('data/books.js', `${head}window.SHOP_SOURCE = ${JSON.stringify(source)};\nwindow.SHOP_BOOKS = ${JSON.stringify(books, null, 1)};\n`);
+  writeFileSync('data/books.js', `${head}window.SHOP_SOURCE = ${JSON.stringify(source)};\nwindow.SHOP_BOOKS = ${JSON.stringify(books).replace(/\},\{/g, '},\n{')};\n`);
   writeFileSync('data/ranking.js', `${head}window.SHOP_RANKING = ${JSON.stringify(ranking, null, 1)};\n`);
+  // 使わなくなった表紙の色は捨てる（ファイルが大きくなりすぎないように）
+  const used = new Set([...Object.values(books).flat(), ...ranking].map(b => b.image).filter(Boolean));
+  for (const k of Object.keys(COLORS)) if (!used.has(k) && COLORS[k]) delete COLORS[k];
+  writeJSON('cache/colors.json', COLORS);
+  const n = Object.values(books).reduce((a, l) => a + l.length, 0);
+  console.log(`棚の本: ${n}冊（表紙あり ${Object.values(books).flat().filter(b => b.image).length}冊）`);
 }
 
 // ---------------- 1) 楽天モード ----------------
 async function rakutenMode() {
   const ENDPOINT = process.env.RAKUTEN_ENDPOINT || 'https://openapi.rakuten.co.jp/services/api/BooksBook/Search/20170404';
-  async function search(genreId, hits) {
-    const p = new URLSearchParams({ applicationId: RAKUTEN_APP_ID, accessKey: RAKUTEN_ACCESS_KEY, booksGenreId: genreId, sort: 'sales', hits: String(hits), outOfStockFlag: '1', formatVersion: '2' });
+  async function search(genreId, hits, page = 1) {
+    const p = new URLSearchParams({ applicationId: RAKUTEN_APP_ID, accessKey: RAKUTEN_ACCESS_KEY, booksGenreId: genreId, sort: 'sales', hits: String(hits), page: String(page), outOfStockFlag: '1', formatVersion: '2' });
     if (RAKUTEN_AFFILIATE_ID) p.set('affiliateId', RAKUTEN_AFFILIATE_ID);
     const headers = SITE_URL ? { Referer: SITE_URL.replace(/\/?$/, '/'), Origin: SITE_URL.replace(/\/$/, '') } : {};
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -62,22 +82,25 @@ async function rakutenMode() {
     throw new Error('楽天API: リクエストが多すぎます(429)');
   }
   async function toBook(it) {
-    const image = (it.largeImageUrl || it.mediumImageUrl || '').replace('?_ex=200x200', '?_ex=400x400');
+    const image = (it.largeImageUrl || it.mediumImageUrl || '').replace('?_ex=200x200', '?_ex=300x300');
     return {
       title: clean(it.title), author: clean(it.author).replace(/\/+/g, '・'),
-      desc: short(it.itemCaption, 120) || [clean(it.publisherName), clean(it.salesDate)].filter(Boolean).join('・'),
-      url: it.affiliateUrl || it.itemUrl, image, color: image ? await coverColor(image) : null,
-      isbn: clean(it.isbn), publisher: clean(it.publisherName),
+      desc: short(it.itemCaption, 50) || [clean(it.publisherName), clean(it.salesDate)].filter(Boolean).join('・'),
+      url: it.affiliateUrl || it.itemUrl, image, color: await colorOf(image),
+      isbn: clean(it.isbn),
     };
   }
+  // ジャンルごとに売れ筋順で count 冊まで（1ページ30冊。楽天の決まりで1秒に1回まで）
   const books = {}, seen = new Set();
   for (const s of SHELVES) {
-    const items = await search(s.genreId, 30); await sleep(1100);
-    const list = [];
-    for (const it of items) {
-      if (list.length >= BOOKS_PER_SHELF || seen.has(it.isbn || it.title)) continue;
-      seen.add(it.isbn || it.title); list.push(await toBook(it));
+    const items = [];
+    for (let page = 1; items.length < s.count && page <= 100; page++) {
+      const got = await search(s.genreId, 30, page); await sleep(+process.env.RAKUTEN_WAIT || 1100);
+      const before = items.length;
+      for (const it of got) { const k = it.isbn || it.title; if (items.length < s.count && !seen.has(k)) { seen.add(k); items.push(it); } }
+      if (got.length < 30 || items.length === before) break;
     }
+    const list = await pool(items, toBook);
     if (list.length < 4) throw new Error(`${s.name} の本が少なすぎます (${list.length}冊)`);
     books[s.name] = list; console.log(`${s.name}: ${list.length}冊`);
   }
@@ -122,6 +145,79 @@ async function googleCover(s13) {
   } catch { return ''; }
 }
 
+// ---- openBD の新刊で棚を埋める ----
+// openBD に登録された本（版元ドットコムの会員出版社など）のうち、表紙があって最近出た本を、Cコードで棚に分ける。
+// 売れ筋の順位ではないので、店内では「新刊」として扱う。重いので週1回だけ作り直し、ほかの日は cache/filler.json を使う。
+const NG = /成人|アダルト|官能|R-?18|18禁|写真集/;
+function pubYm(s) { const d = String(s || '').replace(/\D/g, ''); return d.length >= 6 ? +d.slice(0, 6) : 0; }
+function ccode(d) { const sub = d?.onix?.DescriptiveDetail?.Subject || []; const c = sub.find(x => x.SubjectSchemeIdentifier === '78'); return c ? clean(c.SubjectCode) : ''; }
+async function openbdFiller(need, taken) {
+  const total = Object.values(need).reduce((a, n) => a + n, 0);
+  if (!total) return {};
+  const old = readJSON('cache/filler.json', null);
+  const fresh = old && old.books && (Date.parse(today) - Date.parse(old.updated)) < 7 * 864e5 && !process.env.FORCE_FILLER;
+  let pool0 = null;
+  if (fresh) pool0 = old.books;
+  else {
+    try { pool0 = await scanOpenbd(need); writeJSON('cache/filler.json', { updated: today, books: pool0 }); }
+    catch (e) { console.warn('openBD の新刊を集められませんでした。前回の分を使います:', e.message); pool0 = old?.books || {}; }
+  }
+  const out = {};
+  for (const [shelf, n] of Object.entries(need)) {
+    out[shelf] = (pool0[shelf] || []).filter(b => !taken.has(b.isbn) && !taken.has(b.title)).slice(0, n);
+    out[shelf].forEach(b => { taken.add(b.isbn); taken.add(b.title); });
+    console.log(`${shelf}（openBDの新刊）: ${out[shelf].length}冊 / 必要 ${n}冊${fresh ? '（今週分を再利用）' : ''}`);
+  }
+  return out;
+}
+async function scanOpenbd(need) {
+  const base = process.env.OPENBD_ENDPOINT || 'https://api.openbd.jp/v1/get';
+  const cov = process.env.OPENBD_COVERAGE || 'https://api.openbd.jp/v1/coverage';
+  const res = await fetch(cov); if (!res.ok) throw new Error(`coverage ${res.status}`);
+  const all = (await res.json()).filter(s => /^9784\d{9}$/.test(s));
+  const now = pubYm(today), d0 = new Date(today); d0.setMonth(d0.getMonth() - 18);
+  const from = pubYm(d0.toISOString()), until = now + (now % 100 === 12 ? 89 : 1); // 18か月前〜来月
+  const cand = {}; for (const k of Object.keys(need)) cand[k] = [];
+  const enough = () => Object.entries(need).every(([k, n]) => cand[k].length >= n * 1.2 + 10);
+  // coverage は登録順に並ぶので、新しく登録された本（後ろ）から1000冊ずつ見る。最大で12万冊ぶん
+  const seenTitle = new Set();
+  for (let end = all.length, step = 0; end > 0 && step < 120 && !enough(); end -= 1000, step++) {
+    const chunk = all.slice(Math.max(0, end - 1000), end);
+    let arr = [];
+    try {
+      const r = await fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'isbn=' + chunk.join(',') });
+      arr = r.ok ? await r.json() : [];
+    } catch (e) { console.warn('openBD:', e.message); }
+    for (const d of arr) {
+      const sm = d?.summary; if (!sm || !sm.cover || !sm.title) continue;
+      const ym = pubYm(sm.pubdate); if (ym < from || ym > until) continue;
+      const shelf = shelfOfCcode(ccode(d)); if (!shelf || !cand[shelf]) continue;
+      const title = clean(sm.title) + (clean(sm.volume) ? ' ' + clean(sm.volume) : '');
+      const key = clean(sm.title); // 同じシリーズの別巻は1冊だけ
+      if (NG.test(title + clean(sm.series)) || seenTitle.has(key)) continue;
+      seenTitle.add(key);
+      cand[shelf].push({ ym, sm, d });
+    }
+    await sleep(700);
+  }
+  const out = {};
+  for (const [shelf, n] of Object.entries(need)) {
+    const list = cand[shelf].sort((a, b) => b.ym - a.ym).slice(0, Math.ceil(n * 1.2) + 10);
+    const books = await pool(list, async ({ sm, d }) => {
+      const image = clean(sm.cover), color = await colorOf(image); if (!color) return null;
+      const s13 = digits(sm.isbn), ym = pubYm(sm.pubdate); if (!validIsbn13(s13)) return null;
+      return {
+        title: clean(sm.title) + (clean(sm.volume) ? ' ' + clean(sm.volume) : ''),
+        author: clean(sm.author).replace(/／著|\s*著$/g, '').replace(/,/g, '・'),
+        desc: `${clean(sm.publisher)}・${Math.floor(ym / 100)}年${ym % 100}月刊。` + short(openbdText(d), 40), // 3000冊ぶんのデータが重くならないよう短く
+        asin: isbn10(s13), image, color, isbn: s13,
+      };
+    });
+    out[shelf] = books.filter(Boolean).slice(0, n);
+  }
+  return out;
+}
+
 async function picksMode() {
   const picks = JSON.parse(readFileSync('data/picks.json', 'utf8'));
   const entries = []; // {isbn, title, author, shelf}
@@ -137,13 +233,13 @@ async function picksMode() {
     if (ok && cache[s13]) return cache[s13];
     const d = ok ? meta[s13] : null, sm = d?.summary || {};
     let image = clean(sm.cover);
-    let color = image ? await coverColor(image) : null;
-    if (ok && !color) { const g = await googleCover(s13); if (g) { const c = await coverColor(g); if (c) { image = g; color = c; } } await sleep(300); }
+    let color = await colorOf(image);
+    if (ok && !color) { const g = await googleCover(s13); if (g) { const c = await colorOf(g); if (c) { image = g; color = c; } } await sleep(300); }
     if (!color) image = '';
     const b = {
       title: clean(e.title) || clean(sm.title), author: clean(e.author) || clean(sm.author).replace(/／著|\s*著$/g, '').replace(/,/g, '・'),
       desc: short(e.desc || openbdText(d), 120) || [clean(sm.publisher) || clean(e.publisher), clean(e.note)].filter(Boolean).join('・'),
-      asin: ok ? isbn10(s13) : '', image, color, isbn: ok ? s13 : '', publisher: clean(sm.publisher) || clean(e.publisher),
+      asin: ok ? isbn10(s13) : '', image, color, isbn: ok ? s13 : '',
     };
     if (ok) cache[s13] = b;
     return b;
@@ -152,10 +248,15 @@ async function picksMode() {
   for (const [shelf, list] of Object.entries(picks.shelves || {})) {
     books[shelf] = [];
     for (const p of list) books[shelf].push(await toBook(p));
-    console.log(`${shelf}: ${books[shelf].length}冊（表紙あり ${books[shelf].filter(b => b.image).length}冊）`);
+    console.log(`${shelf}（店主の話題の本）: ${books[shelf].length}冊`);
   }
   const ranking = [];
   for (const p of picks.ranking || []) ranking.push(await toBook(p));
+  // 足りない分を openBD の新刊で埋める（話題の本・ランキングの本とは重ならないように）
+  const taken = new Set([...Object.values(books).flat(), ...ranking].flatMap(b => [b.isbn, b.title]).filter(Boolean));
+  const need = {}; for (const s of PICKS_SHELVES) need[s.name] = Math.max(0, s.count - (books[s.name] || []).length);
+  const filler = await openbdFiller(need, taken);
+  for (const [shelf, list] of Object.entries(filler)) books[shelf] = [...(books[shelf] || []), ...list];
   writeData({ name: 'picks', updated: picks.updated || today, label: picks.label || '' }, books, ranking);
   console.log(`話題の本モード: ランキング ${ranking.length}冊 / リスト更新日 ${picks.updated}`);
 }
