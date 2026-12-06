@@ -263,7 +263,8 @@ function allocateShelves() {
       r.mat.map = farTex(k); if (!r.pos) { r.pos = r.mesh.getWorldPosition(new THREE.Vector3()); r.nrm = r.mesh.getWorldDirection(new THREE.Vector3()); } // nrm: 段の表が向いている方向
     });
   });
-  for (const u of UNITS) { if (u.sign.material !== signMat(GN[u.gi])) u.sign.material = signMat(GN[u.gi]); if (u.tall === true && u.y === 0 && !spots[GN[u.gi]]) spots[GN[u.gi]] = {x: u.x, y: u.y, z: u.z, rot: u.rot}; }
+  for (const u of UNITS) { if (u.sign.material !== signMat(GN[u.gi])) u.sign.material = signMat(GN[u.gi]); if (u.tall === true && !spots[GN[u.gi]]) spots[GN[u.gi]] = {x: u.x, y: u.y, z: u.z, rot: u.rot}; }
+  for (const u of UNITS) if (!spots[GN[u.gi]]) spots[GN[u.gi]] = {x: u.x, y: u.y, z: u.z, rot: u.rot}; // 島の棚だけのジャンルも「棚へ行く」で案内できるように
 }
 const signCache = {};
 function signMat(text) { return signCache[text] || (signCache[text] = new THREE.MeshBasicMaterial({map: tex(canvas(512, 80, (g, w, h) => { g.fillStyle = '#2a190e'; g.fillRect(0, 0, w, h); g.strokeStyle = '#b8924a'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = '#ecc97e'; g.font = '700 46px "Shippori Mincho",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 2); }))})); }

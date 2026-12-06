@@ -149,7 +149,7 @@ async function googleCover(s13) {
 // ---- openBD の新刊で棚を埋める ----
 // openBD に登録された本（版元ドットコムの会員出版社など）のうち、表紙があって最近出た本を、Cコードで棚に分ける。
 // 売れ筋の順位ではないので、店内では「新刊」として扱う。重いので週1回だけ作り直し、ほかの日は cache/filler.json を使う。
-const FILLER_V = 2; // 集め方を変えたら上げる（古いおぼえを使わず作り直す）
+const FILLER_V = 3; // 集め方を変えたら上げる（古いおぼえを使わず作り直す）
 const NG = /成人|アダルト|官能|R-?18|18禁|写真集/;
 function pubYm(s) { const d = String(s || '').replace(/\D/g, ''); return d.length >= 6 ? +d.slice(0, 6) : 0; }
 function ccode(d) { const sub = d?.onix?.DescriptiveDetail?.Subject || []; const c = sub.find(x => x.SubjectSchemeIdentifier === '78'); return c ? clean(c.SubjectCode) : ''; }
@@ -274,7 +274,10 @@ async function picksMode() {
   const need = {}; for (const s of PICKS_SHELVES) need[s.name] = Math.max(0, s.count - (books[s.name] || []).length);
   const filler = await openbdFiller(need, taken);
   for (const [shelf, list] of Object.entries(filler)) books[shelf] = [...(books[shelf] || []), ...list];
-  writeData({ name: 'picks', updated: picks.updated || today, label: picks.label || '' }, books, ranking);
+  // 棚の順番を shelves.mjs の並びにそろえる（店内の棚もこの順に並ぶ）
+  const ordered = {}; for (const s of PICKS_SHELVES) if (books[s.name]?.length) ordered[s.name] = books[s.name];
+  for (const [k, v] of Object.entries(books)) if (!ordered[k] && v.length) ordered[k] = v;
+  writeData({ name: 'picks', updated: picks.updated || today, label: picks.label || '' }, ordered, ranking);
   console.log(`話題の本モード: ランキング ${ranking.length}冊 / リスト更新日 ${picks.updated}`);
 }
 
