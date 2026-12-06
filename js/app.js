@@ -670,7 +670,7 @@ const stick = document.getElementById('stick'), knob = stick.firstElementChild;
 cv.addEventListener('pointerdown', e => {
   try { cv.setPointerCapture(e.pointerId); } catch (err) {}
   const p = {id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now()};
-  if (e.pointerType === 'touch') { tpos.set(e.pointerId, p); if (startPinch(p)) return; }
+  if (e.pointerType === 'touch') { tpos.set(e.pointerId, {...p}); if (startPinch(p)) return; } // ピンチ用の位置は別の入れ物に（同じものを使うと見回しの移動量が毎回0になり、スマホで視点が回らなかった）
   if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.4 && !moveStick) { moveStick = {...p, dx: 0, dy: 0}; stick.style.display = 'block'; stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; }
   else drag = p;
 });
