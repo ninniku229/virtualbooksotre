@@ -863,7 +863,7 @@ function openPanel(b) {
   const cd = b.kind === 'cd'; // CDはジャケット（正方形）
   $('pcover').src = (cd && b.jacket ? b.jacket() : coverCanvas(b, b.col)).toDataURL(); $('pcover').alt = b.t + (cd ? 'のジャケット（イメージ）' : 'の表紙（イメージ）'); $('pcover').style.height = cd ? 'auto' : '';
   $('pbuy').textContent = cd ? 'AmazonでCDを見る' : 'AmazonでKindle版を見る';
-  if ($('pnote')) $('pnote').textContent = cd ? '購入はAmazonのページで行います。リンク先はAmazonのミュージック（CD）の検索結果です。' : '購入はAmazonのページで行います。試作のため、リンク先はKindleストアの検索結果です。';
+  if ($('pnote')) $('pnote').textContent = cd ? '購入はAmazonのページで行います。リンク先はAmazonのミュージック（CD）の検索結果です。' : (b.asin ? '購入はAmazonのページで行います。リンク先はAmazonの商品ページです。' : '購入はAmazonのページで行います。試作のため、リンク先はKindleストアの検索結果です。');
   $('ptitle').textContent = b.t; $('pauthor').textContent = b.a; $('pgenre').textContent = b.genre; $('pdesc').textContent = b.d;
   $('pbuy').href = amazonUrl(b); syncWLBtn(); panel.classList.add('open'); $('hint').style.opacity = 0;
 }
