@@ -822,9 +822,18 @@ const hl = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMate
 let hovered = null, drag = null, moveStick = null;
 const rowFrame = new THREE.Object3D(); scene.add(rowFrame);
 addEventListener('keydown', e => { if (e.code === 'Escape') { closeModal(); closePanel(); closeTalk(); return; } if (e.target.tagName === 'INPUT') return; keys[e.code] = true; });
-addEventListener('keyup', e => keys[e.code] = false);
-function pick(cx, cy) {
-  ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, cam); ray.far = 7;
+addEventListener('keyup', e => { keys[e.code] = false; if (e.key === 'Meta') clearKeys(); }); // Macは⌘を押している間ほかのキーのkeyupが来ないことがある
+// 別のタブやウィンドウに移ると keyup / pointerup が届かず「押しっぱなし」のまま歩き続けるので、焦点が外れたら入力を全部はなす
+function clearKeys() { for (const k in keys) keys[k] = false; }
+function releaseAll() {
+  clearKeys();
+  if (moveStick) { moveStick = null; stick.style.display = 'none'; knob.style.transform = ''; }
+  if (drag) { drag = null; cv.style.cursor = ''; }
+}
+addEventListener('blur', releaseAll); addEventListener('pagehide', releaseAll); addEventListener('contextmenu', clearKeys);
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+function pick(cx, cy, far = 7) {
+  ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, cam); ray.far = far;
   for (const h of ray.intersectObjects([...rows, ...feats, ...occluders, ...props])) {
     const o = h.object;
     if (o.userData.action) return {o, action: o.userData.action};
@@ -844,6 +853,10 @@ function setHover(p) {
   hl.position.set(((p.s.x0 + p.s.x1) / 2 / CW - 0.5) * PW, -PH / 2 + h / 2, 0.004);
   if (p.frame) { p.frame.decompose(rowFrame.position, rowFrame.quaternion, rowFrame.scale); rowFrame.add(hl); } else p.o.add(hl); // まとめた棚は段ごとの位置から光らせる
 }
+// 本やCDにマウスを乗せると、タイトルを大きく表示する（背の文字が小さくても分かるように）
+const tip = document.createElement('div'); tip.style.cssText = 'position:fixed;z-index:2;pointer-events:none;max-width:320px;padding:6px 12px;border-radius:10px;background:rgba(43,33,24,.92);color:#fbf6ec;font:700 15px/1.4 "Zen Kaku Gothic New",sans-serif;box-shadow:0 6px 18px rgba(40,25,10,.25);display:none'; document.body.appendChild(tip);
+function showTip(b, x, y) { if (!b) { tip.style.display = 'none'; return; } tip.innerHTML = `${esc(b.t)}<br><span style="font-weight:400;font-size:13px;opacity:.85">${esc(b.a)}</span>`; tip.style.display = 'block'; tip.style.left = Math.min(x + 16, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = (y + 18) + 'px'; }
+cv.addEventListener('pointerleave', () => showTip(null));
 const stick = document.getElementById('stick'), knob = stick.firstElementChild;
 cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId);
@@ -854,15 +867,30 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointermove', e => {
   if (moveStick && e.pointerId === moveStick.id) { let dx = e.clientX - moveStick.sx, dy = e.clientY - moveStick.sy; const l = Math.hypot(dx, dy), m = 45; if (l > m) { dx *= m / l; dy *= m / l; } moveStick.dx = dx / m; moveStick.dy = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; return; }
   if (drag && e.pointerId === drag.id) { yaw -= (e.clientX - drag.x) * 0.0045; pitch = Math.max(-1.3, Math.min(1.3, pitch - (e.clientY - drag.y) * 0.0045)); drag.x = e.clientX; drag.y = e.clientY; cv.style.cursor = 'grabbing'; }
-  else if (e.pointerType === 'mouse') setHover(pick(e.clientX, e.clientY));
+  else if (e.pointerType === 'mouse') { setHover(pick(e.clientX, e.clientY)); showTip(hovered && hovered.bk, e.clientX, e.clientY); }
 });
-function tapAt(e) { const p = pick(e.clientX, e.clientY); if (p && p.action) { p.action(); return; } if (p) { setHover(p); openPanel(p.bk); } else if (panel.classList.contains('open')) closePanel(); }
+// スマホでは指が太いので、ちょうどの場所に何もなければ、まわり（約12〜24px）も探す
+function pickNear(x, y, touch) { let p = pick(x, y); if (p || !touch) return p; for (const r of [12, 24]) for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; if ((p = pick(x + Math.cos(a) * r, y + Math.sin(a) * r))) return p; } return null; }
+function tapAt(e) { const p = pickNear(e.clientX, e.clientY, e.pointerType !== 'mouse'); if (p && p.action) { p.action(); return; } if (p) { setHover(p); openPanel(p.bk); } else if (panel.classList.contains('open')) closePanel(); }
 function up(e) {
   if (moveStick && e.pointerId === moveStick.id) { const ms = moveStick; moveStick = null; stick.style.display = 'none'; knob.style.transform = ''; if (e.type === 'pointerup' && Math.hypot(ms.dx, ms.dy) < 0.15 && performance.now() - ms.t < 400) tapAt(e); return; }
   if (drag && e.pointerId === drag.id) { const tap = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8 && performance.now() - drag.t < 400; drag = null; cv.style.cursor = ''; if (tap && e.type === 'pointerup') tapAt(e); }
 }
-cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-if (matchMedia('(pointer:coarse)').matches) document.getElementById('hint').textContent = '左側をなぞって歩く ・ 右側をなぞって見回す ・ 本や人、端末をタップ';
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('lostpointercapture', up); // 指やマウスを取りこぼしたときも止める
+const COARSE = matchMedia('(pointer:coarse)').matches;
+if (COARSE) tip.style.font = '700 18px/1.4 "Zen Kaku Gothic New",sans-serif';
+if (COARSE) document.getElementById('hint').textContent = '左側をなぞって歩く ・ 右側をなぞって見回す ・ 本や人、端末をタップ';
+// スマホ: 画面の真ん中の印を本に向けると、その本を光らせてタイトルを大きく出す（背の文字が小さくても読めるように）
+let aimAt = 0, aimBk = null;
+function aimCheck(now) {
+  if (!COARSE || now - aimAt < 150) return; aimAt = now;
+  const busy = drag || moveStick || panel.classList.contains('open') || $('modal').classList.contains('open');
+  const p = busy ? null : pick(innerWidth / 2, innerHeight / 2, 4), bk = p && p.bk || null;
+  if (bk === aimBk) return; aimBk = bk;
+  if (!busy) setHover(bk ? p : null);
+  if (!bk) { tip.style.display = 'none'; return; }
+  showTip(bk, 0, 0); tip.style.left = Math.max(8, (innerWidth - tip.offsetWidth) / 2) + 'px'; tip.style.top = (innerHeight / 2 + 16) + 'px';
+}
 
 const panel = document.getElementById('panel'), $ = id => document.getElementById(id);
 let cur = null;
@@ -871,7 +899,7 @@ function openPanel(b) {
   cur = b; closeModal();
   const cd = b.kind === 'cd'; // CDはジャケット（正方形）
   $('pcover').src = cd && b.jacket ? b.jacket().toDataURL() : coverSrc(b); $('pcover').alt = cd ? b.t + 'のジャケット（イメージ）' : coverAlt(b); $('pcover').style.height = cd ? 'auto' : '';
-  if ($('pnote')) $('pnote').textContent = cd ? '購入はAmazonのページで行います。リンク先はAmazonのミュージック（CD）の検索結果です。' : '購入はリンク先のネット書店で行います。';
+  if ($('pnote')) $('pnote').textContent = cd ? '購入はAmazonのページで行います。リンク先はAmazonのミュージック（CD）の検索結果です。' : b.url ? '購入は楽天ブックスのページで行います。' : b.asin ? '購入はAmazonのページで行います。リンク先はAmazonの商品ページです。' : '購入はAmazonのページで行います。リンク先はKindleストアの検索結果です。';
   $('ptitle').textContent = b.t; $('pauthor').textContent = b.a; $('pgenre').textContent = b.genre; $('pdesc').textContent = b.d;
   $('pbuy').href = buyUrl(b); $('pbuy').textContent = buyLabel(b); syncWLBtn(); panel.classList.add('open'); $('hint').style.opacity = 0;
 }
@@ -898,7 +926,8 @@ $('f1').addEventListener('click', () => go(0)); $('f2').addEventListener('click'
 
 function hit(x, z, lv) { const r = 0.3, fy = lv * FH; return blocks.some(b => b[4] === lv && x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r) || npcs.some(n => Math.abs(n.g.position.y - fy) < 1 && Math.hypot(n.g.position.x - x, n.g.position.z - z) < 0.5); }
 function tryMove(nx, nz) { const g = groundAt(nx, nz, gy); if (g === null || Math.abs(g - gy) > 0.6 || hit(nx, nz, lvOf(gy))) return false; cam.position.x = nx; cam.position.z = nz; gy = g; return true; }
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.fov = w / h < 0.8 ? 58 : 66; // 縦長のスマホでは少し寄って、棚や本を大きく見せる
+  cam.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 
 let last = performance.now(), lvShown = 0;
@@ -918,6 +947,7 @@ function loop(now) {
   const lv = lvOf(gy); if (lv !== lvShown) { lvShown = lv; ['f1', 'f2', 'f3'].forEach((id, i) => $(id) && $(id).classList.toggle('on', lv === i)); }
   updateNPC(dt, now); updateExplore(dt, now);
   for (const f of SHOP3D.onFrame) f(dt, now);
+  aimCheck(now);
   if (talking && (talking.g.position.distanceTo(cam.position) > 5)) closeTalk();
   if (now - rankAt > 6000) { rankAt = now; rankPage = (rankPage + 1) % 3; drawRank(); }
   if (handle && spinUntil > now) handle.rotation.z += dt * 14;

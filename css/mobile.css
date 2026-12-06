@@ -1,0 +1,98 @@
+/* スマホ向けの大きさ。
+   index.html の最後で読むので、各 js/*.js が足した見た目より優先される。
+   - 縦向きのスマホ: 幅 600px 以下
+   - 横向きのスマホ: 指で操作する端末で、高さ 520px 以下 */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+:root{--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
+
+/* ===== 縦向きのスマホ ===== */
+@media (max-width:600px){
+  /* 1段目: 店名とフロア切替を横いっぱいに */
+  .sign{top:calc(8px + var(--st));left:calc(8px + var(--sl));right:calc(8px + var(--sr));justify-content:space-between;gap:8px;padding:6px 6px 6px 14px}
+  .sign h1{font-size:21px;white-space:nowrap}
+  .fl button{min-width:54px;min-height:46px;font-size:17px}
+  /* 2段目から: 右上のボタン（しおり・今日のお店・発見・あとで買う・♪ など）。入りきらなければ右寄せで折り返す */
+  .hud-r{top:calc(74px + var(--st));left:calc(8px + var(--sl));right:calc(8px + var(--sr));flex-wrap:wrap;justify-content:flex-end}
+  .hud-r .hbtn{flex:none;min-height:46px;padding:0 14px;font-size:15px;white-space:nowrap}
+  #sndbtn{min-width:48px;font-size:19px}
+  #sndpanel{top:calc(186px + var(--st));right:calc(8px + var(--sr));width:min(320px,calc(100% - 16px))}
+  #sndpanel h4{font-size:18px}
+  #sndpanel label{min-height:48px;font-size:16px}
+  #sndpanel input[type=checkbox]{width:24px;height:24px}
+  #sndpanel p{font-size:13px}
+  .vtoast{top:calc(186px + var(--st))!important;font-size:15px!important}
+
+  /* 下の操作ヒントと真ん中の印 */
+  .hint{font-size:14px;bottom:calc(10px + var(--sb));padding:8px 14px}
+  .cross{width:8px;height:8px;margin:-4px}
+
+  /* 本のパネル（下から出てくる） */
+  #panel{font-size:17px;padding:22px 18px calc(22px + var(--sb));max-height:82%}
+  #panel h2{font-size:27px}
+  #panel .au{font-size:16px}
+  #panel .tag{font-size:14px;padding:3px 12px}
+  #panel .pop{clear:both;font-size:18px}
+  #panel .ds{clear:both}
+  #panel .buy{min-height:54px;font-size:17px}
+  #panel .sbtn{min-height:50px;font-size:16px}
+  #panel .note{font-size:14px}
+  .x{width:48px;height:48px;font-size:28px;top:8px;right:8px}
+
+  /* 本屋の人との会話 */
+  #talk{bottom:calc(80px + var(--sb));padding:14px 16px}
+  #talk b{font-size:14px}
+  #talk p{font-size:17px}
+
+  /* 検索・ランキング・発見・しおり・今日のお店 などの小窓 */
+  #modal{padding:calc(10px + var(--st)) 10px calc(10px + var(--sb))}
+  .card{padding:20px 16px;max-height:100%;font-size:17px}
+  .card h3{font-size:24px}
+  .card .lead{font-size:16px}
+  .card input{font-size:17px;min-height:52px}
+  .sbtn{min-height:48px;padding:0 14px;font-size:15px}
+  .acts{gap:8px}
+  .res li{padding:12px 0}
+  .res .tt b{font-size:17px}
+  .res .tt span{font-size:14px}
+  .disc,.note{font-size:14px}
+  .tlist{grid-template-columns:1fr 1fr}
+  .tlist button{font-size:16px;min-height:64px}
+  .tlist button span{font-size:13px}
+  .mood-q{grid-template-columns:1fr}
+  .mood-q button{min-height:56px;font-size:16px}
+  .say i{width:40px;height:40px;font-size:14px}
+  .rd .swipe{font-size:14px}
+  .rd .tate{font-size:19px}
+  .mres b{font-size:23px}
+  .pop small{font-size:13px}
+  .shbtns{grid-template-columns:1fr 1fr}
+
+  /* 歩くためのスティック */
+  #stick{width:130px;height:130px;margin:-65px}
+  #stick i{width:52px;height:52px;margin:-26px}
+}
+
+/* ===== 横向きのスマホ（高さが低い） ===== */
+@media (pointer:coarse) and (max-height:520px) and (min-width:601px){
+  .sign{top:calc(8px + var(--st));left:calc(8px + var(--sl));padding:6px 6px 6px 14px}
+  .sign h1{font-size:20px;white-space:nowrap}
+  .sign p{display:none}
+  .fl button{min-width:50px;min-height:44px;font-size:16px}
+  /* 右上のボタンは店名にかからない幅で1列。多いときは横にすべらせる */
+  .hud-r{top:calc(8px + var(--st));right:calc(8px + var(--sr));max-width:calc(100% - 340px - var(--sl) - var(--sr));overflow-x:auto;overflow-y:hidden;padding-bottom:8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .hud-r::-webkit-scrollbar{display:none}
+  .hud-r>:first-child{margin-left:auto}
+  .hud-r .hbtn{flex:none;min-height:44px;font-size:15px;white-space:nowrap}
+  #sndpanel{top:calc(66px + var(--st))}
+  .vtoast{top:calc(66px + var(--st))!important;font-size:15px!important}
+  .hint{font-size:14px;bottom:calc(8px + var(--sb))}
+  #panel{font-size:17px;padding-right:calc(24px + var(--sr))}
+  #panel h2{font-size:26px}
+  #panel .buy{min-height:52px;font-size:17px}
+  #panel .note{font-size:14px}
+  #modal{padding:8px}
+  .card{max-height:100%;font-size:17px}
+  .sbtn{min-height:48px;font-size:15px}
+  .res .tt span,.disc,.note{font-size:14px}
+  #talk p{font-size:17px}
+}

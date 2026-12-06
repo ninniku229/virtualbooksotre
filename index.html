@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>こもれび書店</title>
 <meta name="description" content="3階建ての明るい書店を3Dで歩いて、気になる本をKindleで、3階のCDコーナーではCDを探せるバーチャル書店。">
 <meta property="og:title" content="こもれび書店">
@@ -60,6 +60,7 @@ html,body{margin:0;height:100%;background:#efe7da;color:var(--ink);font:16px/1.6
 .res .tt{flex:1 1 160px}
 .res .tt b{display:block;font-weight:700}
 .res .tt span{font-size:13px;color:var(--dim)}
+#mbody h4{margin:16px 0 2px;font:700 15px "Zen Kaku Gothic New",sans-serif;color:#9a3a2a}
 .acts{display:flex;gap:6px;flex-wrap:wrap}
 .sbtn{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font:700 13px "Zen Kaku Gothic New",sans-serif;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
 .sbtn.dark{background:var(--accent);color:#fbf6ec;border-color:var(--accent)}
@@ -122,5 +123,10 @@ html,body{margin:0;height:100%;background:#efe7da;color:var(--ink);font:16px/1.6
 <script src="js/stats.js"></script>
 <script src="data/cds.js"></script>
 <script src="js/cds.js"></script>
+<script src="js/shiori.js"></script>
+<script src="data/sale.js"></script>
+<script src="js/sale.js"></script>
+<!-- スマホ向けの大きさ（ほかのファイルが足した見た目より後に読む） -->
+<link rel="stylesheet" href="css/mobile.css">
 </body>
 </html>
