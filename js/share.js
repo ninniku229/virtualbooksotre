@@ -98,8 +98,8 @@ K.ready(api => {
   A = api;
   // シェアされたリンクから来た人: その本の棚の前に立って、本のパネルを開く
   const t = new URLSearchParams(location.search).get('book'); if (!t) return;
-  const b = A.ALL.find(x => x.t === t);
   setTimeout(() => {
+    const b = A.ALL.find(x => x.t === t) || (K.extraItems || []).find(x => x.t === t); // セールの本や3FのCDも
     if (b) { if (A.spots[b.genre]) A.goShelf(b.genre); A.openPanel(b); }
     else A.openModal(`<h3>『${A.esc(t)}』</h3><p class="lead">この本は、いまは店頭にありません（棚は入れ替わることがあります）。</p><div class="acts"><a class="sbtn dark" href="${A.esc(searchUrl(t))}" target="_blank" rel="noopener sponsored">ネット書店で探す</a></div><p class="disc">${A.esc(A.DISC)}</p>`);
   }, 600);
