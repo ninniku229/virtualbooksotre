@@ -1,4 +1,4 @@
-// Kindleセール・新刊の平台（入口を入って右手、カフェの手前）
+// Kindleセール・新刊の平台（平積み②。真ん中の「おすすめの平台」の左。場所は js/app.js の PLACES.sale）
 // 中身は data/sale.js（window.SHOP_SALE）。期間は日本時間で判定し、過ぎたセールと本は自動で外れます。
 // URL に ?sale=2026-12-01 のように付けると、その日の見え方を試せます。
 // 価格は表示しません（Amazonの価格はAmazonのページで見てもらう）。表紙は店内で描いたイメージです。
@@ -77,8 +77,8 @@ function openList(A) {
 
 K.ready(A => {
   const {THREE, scene, put, box, tex, M, oak, oakD, block, feats, prop} = A;
-  // 平台: 入口を入って右手、カフェカウンターの手前。幅2.4m、奥行き1.1m（左半分=セール、右半分=新着）
-  const x = 6.4, z = 8.8, w = 2.4, d = 1.1, h = 0.75;
+  // 平台（平積み②）: 置き場所は js/app.js の PLACES.sale。幅2.4m、奥行き1.1m（左半分=セール、右半分=新着）
+  const P = (A.PLACES || {}).sale || {x: -3.4, z: 1.6, w: 2.4, d: 1.1}, x = P.x, z = P.z, w = P.w, d = P.d, h = 0.75;
   put(scene, box(w, 0.05, d), oak, x, h, z); put(scene, box(w * 0.75, h, d * 0.6), oakD, x, h / 2, z);
   put(scene, box(w / 2 - 0.04, 0.012, d * 0.96), new THREE.MeshLambertMaterial({color: 0xb8322a}), x - w / 4, h + 0.031, z); // セール側に赤い布
   block(x - w / 2, x + w / 2, z - d / 2, z + d / 2, 0);
@@ -87,7 +87,7 @@ K.ready(A => {
   books.forEach((b, i) => {
     const cx = x - w / 2 + 0.2 + (i % 3) * 0.4, cz = z + (i < 3 ? 0.32 : -0.04);
     const m = put(scene, box(0.25, 0.035, 0.35), [pageM, pageM, new THREE.MeshLambertMaterial({map: tex(cover(A, b))}), pageM, pageM, pageM], cx, y, cz);
-    m.rotation.y = (Math.random() - 0.5) * 0.16; m.userData = {bk: b, flat: true, y0: y}; feats.push(m);
+    m.rotation.y = (Math.random() - 0.5) * 0.16; m.userData = {bk: b, flat: true, y0: y, table: 'セールの平台'}; feats.push(m);
   });
   // 立て看板（小さなイーゼル）。rot=0 で手前（入口側）を向く
   const stand = (cnv, sx, sz, rot) => {

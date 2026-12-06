@@ -6,7 +6,7 @@
 //   2) 話題の本モード: 楽天のキーがないとき。
 //      data/picks.json（店主＝Claude が毎週えらぶ「今話題の本」のISBNリスト）をもとに、
 //      openBD（版元ドットコム）と Google ブックスから書誌と表紙を集める。購入リンクはAmazon（アソシエイトIDは js/config.js）。
-//      棚が約3000冊になるよう、足りない分は openBD の新刊（表紙のある本）で埋める（週1回入れ替え、cache/filler.json）。
+//      棚が約1000冊になるよう、足りない分は openBD の新刊（表紙のある本）で埋める（週1回入れ替え、cache/filler.json）。
 // 冊数は scripts/shelves.mjs で決めます。表紙の色は cache/colors.json におぼえておき、毎回すべての表紙を取り直さないようにします。
 //
 // 手元で試すとき:
@@ -24,7 +24,7 @@ const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const readJSON = (f, d) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return d; } };
 const writeJSON = (f, v) => { mkdirSync('cache', { recursive: true }); writeFileSync(f, JSON.stringify(v)); };
 
-// 表紙の色のおぼえ（URL → 色。'' は「使えない画像」）。3000冊の表紙を毎日取り直さないため
+// 表紙の色のおぼえ（URL → 色。'' は「使えない画像」）。1000冊の表紙を毎日取り直さないため
 const COLORS = readJSON('cache/colors.json', {});
 async function colorOf(url) {
   if (!url) return null;
@@ -225,7 +225,7 @@ async function scanOpenbd(need) {
       return {
         title: clean(sm.title) + (clean(sm.volume) ? ' ' + clean(sm.volume) : ''),
         author: clean(sm.author).replace(/／著|\s*著$/g, '').replace(/,/g, '・'),
-        desc: `${clean(sm.publisher)}・${Math.floor(ym / 100)}年${ym % 100}月刊。` + short(openbdText(d), 40), // 3000冊ぶんのデータが重くならないよう短く
+        desc: `${clean(sm.publisher)}・${Math.floor(ym / 100)}年${ym % 100}月刊。` + short(openbdText(d), 40), // 1000冊ぶんのデータが重くならないよう短く
         asin: isbn10(s13), image, color, isbn: s13,
       };
     });
