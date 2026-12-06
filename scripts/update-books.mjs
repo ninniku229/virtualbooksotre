@@ -55,7 +55,8 @@ async function coverColor(url) {
 function writeData(source, books, ranking) {
   const credit = source.name === 'rakuten' ? 'データ提供: 楽天ウェブサービス' : '書誌・書影: openBD（版元ドットコム）／Google ブックス';
   const head = `// このファイルは scripts/update-books.mjs が自動で書き換えます（${today} 更新）。手で直さないでください。\n// ${credit}\n`;
-  writeFileSync('data/books.js', `${head}window.SHOP_SOURCE = ${JSON.stringify(source)};\nwindow.SHOP_BOOKS = ${JSON.stringify(books).replace(/\},\{/g, '},\n{')};\n`);
+  // 空の項目（null や ''）は書かない（ファイルを小さくして、お店を早く開くため）
+  writeFileSync('data/books.js', `${head}window.SHOP_SOURCE = ${JSON.stringify(source)};\nwindow.SHOP_BOOKS = ${JSON.stringify(books, (k, v) => v === null || v === '' ? undefined : v).replace(/\},\{/g, '},\n{')};\n`);
   writeFileSync('data/ranking.js', `${head}window.SHOP_RANKING = ${JSON.stringify(ranking, null, 1)};\n`);
   // 使わなくなった表紙の色は捨てる（ファイルが大きくなりすぎないように）
   const used = new Set([...Object.values(books).flat(), ...ranking].map(b => b.image).filter(Boolean));

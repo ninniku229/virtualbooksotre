@@ -4,7 +4,7 @@ const ASSOC_TAG = (CFG.associateTag || '').trim();
 const DISC = CFG.disclosure || 'Amazonのアソシエイトとして、当サイトは適格販売により収入を得ています。';
 const GENRES = {};
 const SRC = window.SHOP_SOURCE || {}, RAKUTEN = SRC.name === 'rakuten', PICKS = SRC.name === 'picks';
-for (const [g, list] of Object.entries(window.SHOP_BOOKS || {})) GENRES[g] = list.map(b => [b.title, b.author, b.desc || '', (b.asin || '').trim(), {url: b.url || '', img: b.image || '', col: b.color || '', isbn: b.isbn || ''}]);
+for (const [g, list] of Object.entries(window.SHOP_BOOKS || {})) GENRES[g] = list.map(b => [b.title || '', b.author || '', b.desc || '', (b.asin || '').trim(), {url: b.url || '', img: b.image || '', col: b.color || '', isbn: b.isbn || ''}]);
 const GN = Object.keys(GENRES);
 const PAL = ['#f2ece0','#1f2f4a','#c9b48a','#7a2e2a','#e8e2d4','#3d5a3a','#d8cdb8','#2f4a6b','#b8603a','#f4f0e6','#5a4a3a','#8aa0a8','#e9dcc0','#2a2a2a'];
 const kindleSearch = q => 'https://www.amazon.co.jp/s?k=' + encodeURIComponent(q) + '&i=digital-text' + (ASSOC_TAG ? '&tag=' + encodeURIComponent(ASSOC_TAG) : '');
@@ -25,8 +25,8 @@ const FH = 4.5, F3 = FH * 2, H3 = 4.2;
 const lvOf = () => 0;
 
 const cv = document.getElementById('c');
-const renderer = new THREE.WebGLRenderer({canvas: cv, antialias: true});
 const COARSE = matchMedia('(pointer:coarse)').matches;
+const renderer = new THREE.WebGLRenderer({canvas: cv, antialias: !COARSE, powerPreference: 'high-performance'}); // スマホは画素が細かいので、ふちのなめらか処理は省いて軽くする
 renderer.setPixelRatio(Math.min(devicePixelRatio, COARSE ? 1.5 : 1.75)); // スマホは少し粗くして軽くする
 const ANI = renderer.capabilities.getMaxAnisotropy();
 const scene = new THREE.Scene();
@@ -217,6 +217,7 @@ function updateShelfRows(now) {
   const p = cam.position, MAX = COARSE ? 30 : 80, DIST = (COARSE ? 9 : 13) * Math.min(2.5, zoom);
   // 裏側や真横からしか見えない段は描かない。ズーム中は、見ている方向の段を近い段と同じように扱う（遠くの棚も本の絵になる）
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), cone = Math.cos(Math.min(1.2, cam.fov * cam.aspect * Math.PI / 360 + 0.15));
+  for (const r of BROWS) if (r.draw && r.nrm) r.draw.visible = (r.pos.x - p.x) * r.nrm.x + (r.pos.z - p.z) * r.nrm.z < 0.3; // 裏側からしか見えない段は描かない
   const near = [];
   for (const r of BROWS) { if (!r.segs.length || Math.abs(r.pos.y - p.y) > 3) continue; const dx = r.pos.x - p.x, dz = r.pos.z - p.z; let d = Math.hypot(dx, dz); if (d > 1.2 && dx * r.nrm.x + dz * r.nrm.z > -0.15 * d) continue; if (zoom > 1.2) d = (dx * fx + dz * fz) / (d || 1) > cone ? d / zoom : d * 1.5; if (d < DIST) near.push([d, r]); }
   near.sort((a, b) => a[0] - b[0]); const want = new Set(near.slice(0, MAX).map(x => x[1]));
@@ -439,7 +440,13 @@ function mergeStatic() {
     const m = new THREE.Mesh(mergeGeos(list), mat);
     m.userData.segs = list[0].userData.segs; m.userData.rowMats = list.map(r => r.matrixWorld.clone()); // 1段=三角形2枚
     scene.add(m); rows.push(m); list.forEach(r => r.parent.remove(r));
+    const rec = BROWS.find(r => r.mat === mat); if (rec) rec.draw = m; // 裏を向いている段は描かないために覚えておく
   }
+  // 壁も材質ごとにまとめる（窓は景色の絵がそれぞれ違うのでそのまま）
+  const occ = new Map(), keepOcc = [];
+  for (const o of occluders) { if (o.material.map) { keepOcc.push(o); continue; } if (!occ.has(o.material)) occ.set(o.material, []); occ.get(o.material).push(o); }
+  occluders.length = 0; keepOcc.forEach(o => occluders.push(o));
+  for (const [mat, list] of occ) { const m = new THREE.Mesh(mergeGeos(list), mat); scene.add(m); occluders.push(m); list.forEach(o => o.parent.remove(o)); }
 }
 
 // ---- 追加機能: 検索端末・ランキング・ガチャ・NPC ----
@@ -789,6 +796,7 @@ addEventListener('resize', resize);
 
 let last = performance.now();
 function loop(now) {
+  if (COARSE && now - last < 30) { requestAnimationFrame(loop); return; } // スマホは1秒30コマまでにして、電池と発熱をおさえる
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   updateShelfRows(now);
   let f = 0, s = 0;
