@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>こもれび書店</title>
-<meta name="description" content="3階建ての明るい書店を3Dで歩いて、気になる本をKindleで、3階のCDコーナーではCDを探せるバーチャル書店。">
+<meta name="description" content="ダークウッドの純喫茶のような小さな書店を3Dで歩いて、気になる本やCDを探せるバーチャル書店。">
 <meta property="og:title" content="こもれび書店">
-<meta property="og:description" content="3階建ての明るい書店を3Dで歩いて、気になる本をKindleで、3階のCDコーナーではCDを探せるバーチャル書店。">
+<meta property="og:description" content="ダークウッドの純喫茶のような小さな書店を3Dで歩いて、気になる本やCDを探せるバーチャル書店。">
 <meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE: 休日の昼下がり、明るく開けた大型書店。ゆったり、上質。
-   IDEA: 吹き抜けのある2階建ての木の書店を、自分の足で歩いて本を手に取る。
-   PICTURE: 画面いっぱいの3D店内。天井まで届く書架、大きな窓、吹き抜けの木、ラウンジ。
+   IDEA: 純喫茶のような小さな書店を、自分の足で歩いて本を手に取る。
+   PICTURE: 画面いっぱいの3D店内。ダークウッドの書架、色ガラスの窓、ボックス席と喫茶カウンター。
    COLOUR and TYPE: 明るいオーク、生成りの壁、窓の空色、葉の緑。しっぽり明朝+Zen角ゴシック。
    LAYOUT: 全画面の店内に左上の店名とフロア切替、下の操作ヒント、右の本の詳細パネル。 */
 :root{color-scheme:light;--ink:#2b2118;--dim:#6e5c48;--panel:rgba(251,247,240,.95);--line:#dccab0;--accent:#2b2118}
@@ -27,6 +27,10 @@ html,body{margin:0;height:100%;background:#efe7da;color:var(--ink);font:16px/1.6
 .fl{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
 .fl button{min-width:48px;min-height:44px;border:0;background:transparent;font:700 15px "Zen Kaku Gothic New",sans-serif;color:var(--dim);cursor:pointer}
 .fl button.on{background:var(--accent);color:#fbf6ec}
+#zoomui{position:fixed;right:16px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:8px;z-index:2}
+#zoomui .hbtn{min-width:48px;padding:0 12px;font-size:20px}
+#zoomui #zreset{font-size:13px}
+#zoomui .hbtn:disabled{opacity:.4;cursor:default}
 .fl button:focus-visible,.buy:focus-visible,.x:focus-visible{outline:3px solid #4a8bb0;outline-offset:2px}
 .hint{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);padding:8px 16px;background:var(--panel);border:1px solid var(--line);border-radius:999px;font-size:13px;color:var(--dim);white-space:nowrap;pointer-events:none;transition:opacity .6s}
 .cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(43,33,24,.35);pointer-events:none}
@@ -80,13 +84,13 @@ html,body{margin:0;height:100%;background:#efe7da;color:var(--ink);font:16px/1.6
 </head>
 <body>
 <div id="load">お店をひらいています…</div>
-<canvas id="c" aria-label="3階建ての書店の3D店内"></canvas>
+<canvas id="c" aria-label="小さな純喫茶風の書店の3D店内"></canvas>
 <div class="sign">
   <div><h1>こもれび書店</h1><p><span id="sub">本は青空文庫の名作から</span> ・ <a href="about.html" style="color:inherit">このサイトについて</a></p></div>
-  <div class="fl" role="group" aria-label="フロア移動"><button id="f1" class="on">1F</button><button id="f2">2F</button><button id="f3">3F</button></div>
+  <div class="fl"><button id="home" class="on">入口へ</button></div>
 </div>
 <div class="cross"></div>
-<div class="hint" id="hint">ドラッグで見回す ・ WASD / 矢印キーで歩く ・ 西の書庫や北の小部屋も探検してみて ・ 本や人、端末をクリック</div>
+<div class="hint" id="hint">ドラッグで見回す ・ WASD / 矢印キーで歩く ・ ホイールで寄る ・ 本や人、端末をクリック</div>
 <div id="stick"><i></i></div>
 <aside id="panel" aria-live="polite">
   <button class="x" id="close" aria-label="閉じる">×</button>
@@ -123,7 +127,6 @@ html,body{margin:0;height:100%;background:#efe7da;color:var(--ink);font:16px/1.6
 <script src="js/stats.js"></script>
 <script src="data/cds.js"></script>
 <script src="js/cds.js"></script>
-<script src="js/shiori.js"></script>
 <script src="data/sale.js"></script>
 <script src="js/sale.js"></script>
 <!-- スマホ向けの大きさ（ほかのファイルが足した見た目より後に読む） -->

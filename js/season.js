@@ -1,4 +1,4 @@
-// 季節のイベント棚: 日付で特集が入れ替わる平台（入口を入って左手）
+// 季節のイベント棚: 日付で特集が入れ替わる飾り棚（入口の右の壁ぎわ。平積みの台ではない）
 // 中身は data/events.js。URL に ?season=12-24 を付けると、その日の特集を試しに見られます。
 (() => {
 const K = window.KOMOREBI; if (!K) return;
@@ -66,25 +66,25 @@ function openList(A, ev, books) {
 K.ready(A => {
   const {THREE, scene, put, box, tex, M, oak, oakD, block, feats, prop, coverCanvas} = A;
   const ev = todayEvent(), books = pickBooks(A, ev);
-  // 特集台: 入口を入って左手。幅2m、奥行き1m
-  const x = -6.9, z = 7.5, w = 2.0, d = 1.0, h = 0.75;
-  put(scene, box(w, 0.05, d), oak, x, h, z); put(scene, box(w * 0.7, h, d * 0.6), oakD, x, h / 2, z);
+  // 季節の飾り棚: 入口の右の壁ぎわ（場所は js/app.js の PLACES.season）。表紙を見せて2段に立てる。平積みの台ではない
+  const P = (A.PLACES || {}).season || {x: 1.55, z: 8.6, w: 0.8, d: 0.36}, x = P.x, z = P.z, w = P.w, d = P.d, h = 0.9;
+  put(scene, box(w, h, d), oakD, x, h / 2, z); put(scene, box(w + 0.04, 0.04, d + 0.04), oak, x, h + 0.02, z);
   const cloth = new THREE.MeshLambertMaterial({color: new THREE.Color(ev.color)});
-  put(scene, box(w * 0.98, 0.012, 0.4), cloth, x, h + 0.031, z); // 台の真ん中に季節の色の布
-  block(x - w / 2, x + w / 2, z - d / 2, z + d / 2, 0);
-  const pageM = M(0xeee4cc);
-  books.forEach((b, i) => {
-    const per = 3, cx = x + [-0.72, -0.3, 0.12][i % per], cz = z + (i < per ? 0.26 : -0.26);
-    const m = put(scene, box(0.3, 0.04, 0.42), [pageM, pageM, new THREE.MeshLambertMaterial({map: tex(coverCanvas(b, b.col))}), pageM, pageM, pageM], cx, h + 0.06, cz);
-    m.rotation.y = (i < per ? 0 : Math.PI) + (Math.random() - 0.5) * 0.2; m.userData = {bk: b, flat: true, y0: h + 0.06}; feats.push(m);
+  put(scene, box(w * 0.96, 0.3, 0.012), cloth, x, h - 0.2, z - d / 2 - 0.007); // 前に季節の色の布
+  put(scene, box(w, 0.03, 0.14), oak, x, 1.42, z + d / 2 - 0.07); // 壁の小さな棚板
+  block(x - w / 2, x + w / 2, z - d / 2, z + d / 2);
+  const pageM = M(0xeee4cc), open = () => openList(A, ev, books);
+  books.slice(0, 5).forEach((b, i) => {
+    const up = i >= 2, k = up ? i - 2 : i, cx = up ? x - w / 2 + (w / 3) * (k + 0.5) : x - w / 2 + 0.15 + k * 0.24, y = up ? 1.44 : h + 0.04, cz = up ? z + d / 2 - 0.1 : z + 0.02;
+    const m = put(scene, box(0.2, 0.28, 0.025), [pageM, pageM, pageM, pageM, pageM, new THREE.MeshLambertMaterial({map: tex(coverCanvas(b, b.col))})], cx, y + 0.14, cz);
+    m.rotation.x = 0.18; m.userData = {bk: b, flat: true, y0: y, noPop: true}; feats.push(m);
   });
-  deco(A, ev.deco, x + 0.64, h + 0.025, z);
-  // 看板: 天井から下げた横長の看板（両面）。クリックで一覧
-  const bm = new THREE.MeshLambertMaterial({map: tex(bannerCanvas(A, ev))});
-  const banner = new THREE.Group();
-  put(banner, box(1.9, 0.56, 0.03), [oakD, oakD, oakD, oakD, bm, bm], 0, 0, 0);
-  [-0.8, 0.8].forEach(dx => put(banner, new THREE.CylinderGeometry(0.006, 0.006, 1.6), M(0x4a4038), dx, 1.08, 0));
-  banner.position.set(x, 2.35, z); scene.add(banner); prop(banner, () => openList(A, ev, books));
+  const n0 = scene.children.length; deco(A, ev.deco, x + w / 2 - 0.1, h + 0.04, z + 0.06);
+  if (scene.children.length > n0) scene.children[scene.children.length - 1].scale.setScalar(0.55); // 小さな飾り棚に合わせて小さく
+  // 看板: 壁に掛けた額（クリックで一覧）
+  const bm = new THREE.MeshBasicMaterial({map: tex(bannerCanvas(A, ev))}), banner = new THREE.Group();
+  put(banner, box(1.0, 0.3, 0.03), [oakD, oakD, oakD, oakD, oakD, bm], 0, 0, 0);
+  banner.position.set(x, 1.9, z + d / 2 - 0.03); scene.add(banner); prop(banner, open);
   K.season = {event: ev, books}; // 他の機能（シェアなど）から使えるように
 });
 })();

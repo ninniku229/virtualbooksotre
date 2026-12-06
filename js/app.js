@@ -4,41 +4,46 @@ const ASSOC_TAG = (CFG.associateTag || '').trim();
 const DISC = CFG.disclosure || 'Amazonのアソシエイトとして、当サイトは適格販売により収入を得ています。';
 const GENRES = {};
 const SRC = window.SHOP_SOURCE || {}, RAKUTEN = SRC.name === 'rakuten', PICKS = SRC.name === 'picks';
-for (const [g, list] of Object.entries(window.SHOP_BOOKS || {})) GENRES[g] = list.map(b => [b.title, b.author, b.desc || '', (b.asin || '').trim(), {url: b.url || '', img: b.image || '', col: b.color || '', isbn: b.isbn || ''}]);
+for (const [g, list] of Object.entries(window.SHOP_BOOKS || {})) GENRES[g] = list.map(b => [b.title || '', b.author || '', b.desc || '', (b.asin || '').trim(), {url: b.url || '', img: b.image || '', col: b.color || '', isbn: b.isbn || ''}]);
 const GN = Object.keys(GENRES);
 const PAL = ['#f2ece0','#1f2f4a','#c9b48a','#7a2e2a','#e8e2d4','#3d5a3a','#d8cdb8','#2f4a6b','#b8603a','#f4f0e6','#5a4a3a','#8aa0a8','#e9dcc0','#2a2a2a'];
 const kindleSearch = q => 'https://www.amazon.co.jp/s?k=' + encodeURIComponent(q) + '&i=digital-text' + (ASSOC_TAG ? '&tag=' + encodeURIComponent(ASSOC_TAG) : '');
 const rakutenAff = url => SRC.affiliateId ? 'https://hb.afl.rakuten.co.jp/hgc/' + encodeURIComponent(SRC.affiliateId) + '/?pc=' + encodeURIComponent(url) + '&m=' + encodeURIComponent(url) : url;
 const rakutenSearch = q => rakutenAff('https://books.rakuten.co.jp/search?sitem=' + encodeURIComponent(q));
-// CD（3FのCDコーナー）は、Amazonの「ミュージック」の検索結果へ
+// CDは、Amazonの「ミュージック」の検索結果へ
 const musicSearch = q => 'https://www.amazon.co.jp/s?k=' + encodeURIComponent(q) + '&i=popular' + (ASSOC_TAG ? '&tag=' + encodeURIComponent(ASSOC_TAG) : '');
 const amazonUrl = b => b.asin ? 'https://www.amazon.co.jp/dp/' + encodeURIComponent(b.asin) + (ASSOC_TAG ? '?tag=' + encodeURIComponent(ASSOC_TAG) : '') : b.kind === 'cd' ? musicSearch(b.t + ' ' + b.a) : kindleSearch(b.t + ' ' + b.a);
 // 売っている場所: 楽天のデータから来た本は楽天ブックスへ（楽天の規約）、それ以外はAmazonへ
 const buyUrl = b => b.url || amazonUrl(b);
 const buyLabel = b => b.url ? '楽天ブックスで見る' : b.kind === 'cd' ? 'AmazonでCDを見る' : b.isbn ? 'Amazonで見る' : 'AmazonでKindle版を見る';
 const mkBook = (b, g, col) => ({t: b[0], a: b[1], d: b[2], asin: b[3], url: b[4].url, img: b[4].img, col: b[4].col || col, isbn: b[4].isbn, genre: g});
-const FH = 4.5, CEIL = 9, X = 10, Z = 14;
-// 3F（CDコーナー）: メインホールの天井の上。床の高さ F3、天井まで H3
-const F3 = FH * 2, H3 = 4.2;
-// 高さから何階か（0=1F, 1=2F, 2=3F）。当たり判定の階分けに使う
-const lvOf = y => y > F3 - 2.2 ? 2 : y > 2.2 ? 1 : 0;
+// ---- 店の大きさ ----
+// ワンフロアの小さな本屋（純喫茶風）。x -7〜7（東が+）、z -9〜9（南が+。入口は南の真ん中）
+const CEIL = 3.3, X = 7, Z = 9;
+// FH / F3 / H3 は、むかし2F・3Fがあったころの名前。ほかのファイルが読んでも困らないよう残している（今はワンフロア）
+const FH = 4.5, F3 = FH * 2, H3 = 4.2;
+const lvOf = () => 0;
 
 const cv = document.getElementById('c');
-const renderer = new THREE.WebGLRenderer({canvas: cv, antialias: true});
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+const COARSE = matchMedia('(pointer:coarse)').matches;
+const renderer = new THREE.WebGLRenderer({canvas: cv, antialias: !COARSE, powerPreference: 'high-performance'}); // スマホは画素が細かいので、ふちのなめらか処理は省いて軽くする
+renderer.setPixelRatio(Math.min(devicePixelRatio, COARSE ? 1.5 : 1.75)); // スマホは少し粗くして軽くする
 const ANI = renderer.capabilities.getMaxAnisotropy();
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xf1ebe1);
-scene.fog = new THREE.Fog(0xf1ebe1, 24, 58);
-const cam = new THREE.PerspectiveCamera(66, 1, 0.05, 80);
+scene.background = new THREE.Color(0x24180f);
+scene.fog = new THREE.Fog(0x24180f, 16, 36);
+const cam = new THREE.PerspectiveCamera(66, 1, 0.05, 60);
 cam.rotation.order = 'YXZ';
-let yaw = 0, pitch = 0.08, gy = 0;
-cam.position.set(0, 1.6, 12.3);
+let yaw = 0, pitch = 0.04, gy = 0;
+const START = [0, 8.1];
+cam.position.set(START[0], 1.6, START[1]);
 
+// 色: ダークウッド（くるみ・こげ茶）、赤いベルベット、真鍮、大理石
 const M = c => new THREE.MeshLambertMaterial({color: c});
-const oak = M(0xd2aa7c), oakD = M(0xb88e62), white = M(0xf6f2ea), fabric = M(0x8e9a86), fabric2 = M(0xc9b9a0), leaf = M(0x6f9a5a), leaf2 = M(0x86ad6a), pot = M(0xece6da), dark = M(0x4a4038);
-const glass = new THREE.MeshLambertMaterial({color: 0xd6ecf0, transparent: true, opacity: 0.22, depthWrite: false});
-const pageM = M(0xeee4cc), slabM = new THREE.MeshLambertMaterial({color: 0xf6f2ea, emissive: 0x302b24});
+const oak = M(0x7a4a2c), oakD = M(0x4a2a17), white = M(0xf1e9dc), fabric = M(0x7c2230), fabric2 = M(0x5e2a1c), leaf = M(0x5e8a4a), leaf2 = M(0x739e58), pot = M(0x9a7440), dark = M(0x2a1a10);
+const brass = M(0xc49a4a), wallM = M(0xe2d2b2);
+const glass = new THREE.MeshLambertMaterial({color: 0xf0d8a8, transparent: true, opacity: 0.3, depthWrite: false});
+const pageM = M(0xeee4cc);
 const geoC = {};
 const box = (w, h, d) => geoC[w + ',' + h + ',' + d] || (geoC[w + ',' + h + ',' + d] = new THREE.BoxGeometry(w, h, d));
 function put(parent, geo, mat, x, y, z) { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); parent.add(o); return o; }
@@ -48,74 +53,47 @@ function vText(g, s, x, y, size, maxH) { const step = Math.min(size * 1.08, maxH
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 // ---- 建物 ----
-// 店は4つの区画でできています（xは東が+、zは南が+。入口は南）。
-//   メインホール  x -10〜10,  z -14〜14 … 吹き抜け・大木・ラウンジ・カフェ（2階建て）
-//   西の書庫      x -26〜-10, z -14〜14 … 書架が路地のように入り組む。2階に回廊と、ホール2階へ渡る橋
-//   北の小部屋    x -10〜10,  z -30〜-14 … 小さな部屋が扉でつながる。いちばん奥に「星の小部屋」
-//   隠し書斎      x -22〜-12, z -21〜-14 … 書庫の北の壁の「本棚の扉」の奥
 const blocks = [], occluders = [];
-const block = (x0, x1, z0, z1, lv) => blocks.push([x0, x1, z0, z1, lv]);
-const planks = canvas(512, 512, (g, w, h) => { for (let i = 0; i < 8; i++) { g.fillStyle = `hsl(${30 + (i * 3) % 6},${42 + (i * 7) % 10}%,${64 + (i * 13) % 7}%)`; g.fillRect(0, i * 64, w, 64); g.fillStyle = 'rgba(90,60,30,.18)'; g.fillRect(0, i * 64, w, 2); g.fillRect(((i * 197) % 400) + 50, i * 64, 2, 64); } });
-function floorPlane(x0, x1, z0, z1, y, tint) { const w = x1 - x0, d = z1 - z0; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({map: tex(planks, w / 4, d / 4), color: tint || 0xffffff})); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); scene.add(m); return m; }
-const SLABS = [[-X, X, -Z, -6], [-X, X, 6, Z], [-X, -4, -6, 6], [4, 5.6, -6, 6], [8, X, -6, 6], [5.6, 8, -6, -3]];
+const block = (x0, x1, z0, z1, lv = 0) => blocks.push([x0, x1, z0, z1, lv]);
+// 床: こげ茶の板張り
+const planks = canvas(512, 512, (g, w, h) => { for (let i = 0; i < 8; i++) { g.fillStyle = `hsl(${22 + (i * 3) % 7},${38 + (i * 7) % 10}%,${21 + (i * 13) % 6}%)`; g.fillRect(0, i * 64, w, 64); g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, i * 64, w, 2); g.fillRect(((i * 197) % 400) + 50, i * 64, 2, 64); g.fillStyle = 'rgba(255,220,170,.05)'; g.fillRect(0, i * 64 + 6, w, 10); } });
+function floorPlane(x0, x1, z0, z1, y, tint) { const w = x1 - x0, d = z1 - z0; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({map: tex(planks, w / 3, d / 3), color: tint || 0xffffff})); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); scene.add(m); return m; }
 // 歩ける床 [x0, x1, z0, z1, 高さ]
-const FLOORS = [
-  [-X, X, -Z, Z, 0], [-26, -X, -Z, Z, 0], [-X, X, -30, -Z, 0], [-22, -12, -21, -Z, 0],
-  ...SLABS.map(r => [...r, FH]),
-  [-26, -22, -Z, 3, FH],     // 書庫の2階回廊
-  [-22, -X, -1, 1, FH],      // 回廊とホール2階をつなぐ橋
-  // 3F（CDコーナー）。2F→3Fの階段の上は吹き抜けにする
-  [-X, 8, -Z, Z, F3], [8, X, -Z, -3, F3], [8, X, 6, Z, F3],
-];
-// 階段 [x0, x1, z0, z1, 下端のz, 上端のz, 下端の高さ]
-const RAMPS = [[5.6, 8, -3, 6, 6, -3, 0], [-26, -23.6, 3, 12, 12, 3, 0], [8, X, -3, 6, -3, 6, FH]];
+const FLOORS = [[-X, X, -Z, Z, 0]];
 const inRect = (x, z, r) => x >= r[0] && x <= r[1] && z >= r[2] && z <= r[3];
-const onFloor = (x, z, y) => FLOORS.some(f => f[4] === y && inRect(x, z, f));
-const inStair = (x, z, y = 0) => RAMPS.some(r => r[6] === y && inRect(x, z, r));
-function groundAt(x, z, y) {
-  // 階段は、いま立っている高さの近くのものだけ効く（2Fの床下や3Fの床下の階段に引っかからない）
-  for (const r of RAMPS) if (inRect(x, z, r) && y >= r[6] - 0.7 && y <= r[6] + FH + 0.7) return r[6] + Math.max(0, Math.min(FH, FH * (r[4] - z) / (r[4] - r[5])));
-  let best = null;
-  for (const f of FLOORS) if (inRect(x, z, f) && f[4] <= y + 2.2 && (best === null || f[4] > best)) best = f[4];
-  return best;
-}
+function groundAt(x, z) { return FLOORS.some(f => inRect(x, z, f)) ? 0 : null; }
 
-const wallM = M(0xf3ede3), DOOR = 2.7;
-const segBlock = (axis, c, a, b, lv) => { if (b - a < 0.01) return; if (axis === 'x') block(c - 0.06, c + 0.06, a, b, lv); else block(a, b, c - 0.06, c + 0.06, lv); };
-function doorTrim(axis, c, a, b, hi, y0) {
-  const P = (m, w, y, h) => axis === 'x' ? put(scene, box(0.16, h, w), oak, c, y, m) : put(scene, box(w, h, 0.16), oak, m, y, c);
-  P(a - 0.05, 0.1, y0 + hi / 2, hi); P(b + 0.05, 0.1, y0 + hi / 2, hi); P((a + b) / 2, b - a + 0.2, y0 + hi + 0.06, 0.12);
-}
+const segBlock = (axis, c, a, b) => { if (b - a < 0.01) return; if (axis === 'x') block(c - 0.06, c + 0.06, a, b); else block(a, b, c - 0.06, c + 0.06); };
 // 壁。axis 'x' は x=c に沿って z が a〜b、'z' は z=c に沿って x が a〜b。ops は開口部 [a, b, 下, 上]
 function wallLine(axis, c, a, b, y0, y1, ops = [], mat = wallM, opt = {}) {
   const t = opt.t || 0.06, sorted = [...ops].sort((p, q) => p[0] - q[0]);
   const piece = (pa, pb, ya, yb) => { if (pb - pa < 0.01 || yb - ya < 0.01) return; const m = (pa + pb) / 2, L = pb - pa, h = yb - ya;
     const o = axis === 'x' ? put(scene, box(t, h, L), mat, c, (ya + yb) / 2, m) : put(scene, box(L, h, t), mat, m, (ya + yb) / 2, c); if (!opt.noOcc) occluders.push(o); };
   let p = a;
-  for (const [oa, ob, lo, hi] of sorted) { piece(p, oa, y0, y1); piece(oa, ob, y0, Math.max(y0, lo)); piece(oa, ob, Math.min(y1, hi), y1); if (opt.trim && lo <= y0 + 0.01) doorTrim(axis, c, oa, ob, hi - y0, y0); p = ob; }
+  for (const [oa, ob, lo, hi] of sorted) { piece(p, oa, y0, y1); piece(oa, ob, y0, Math.max(y0, lo)); piece(oa, ob, Math.min(y1, hi), y1); p = ob; }
   piece(p, b, y0, y1);
-  if (opt.noBlock) return;
-  for (const [L, lv] of [[0, 0], [FH, 1], [F3, 2]]) {
-    if (y0 > L + 0.1 || y1 < L + 1.9) continue;
-    let q = a;
-    for (const [oa, ob, lo, hi] of sorted) if (lo <= L + 0.1 && hi >= L + 1.9) { segBlock(axis, c, q, oa, lv); q = ob; }
-    segBlock(axis, c, q, b, lv);
-  }
+  if (!opt.noBlock) segBlock(axis, c, a, b);
 }
-// 窓の外の景色。見ている人の時刻に合わせて、朝・昼・夕方・夜の空に変わる
+// 窓の外の景色。見ている人の時刻に合わせて、朝・昼・夕方・夜の空に変わる。上の段は色ガラス（純喫茶の窓）
 const SKIES = {
-  night: {sky: ['#0d1630', '#1b2847', '#2b3452'], tree: 'rgba(18,28,30,.85)', stars: true, hemi: 0.82, sun: 0.0},
-  dawn: {sky: ['#62729e', '#e7aa8c', '#f7dab6'], tree: 'rgba(70,92,72,.65)', hemi: 0.9, sun: 0.25},
-  day: {sky: ['#bcdcec', '#e6f0ee', '#f4efe2'], tree: 'rgba(110,150,90,.55)', hemi: 0.95, sun: 0.45},
-  evening: {sky: ['#95b9d6', '#f2d3a6', '#f6c68e'], tree: 'rgba(96,120,78,.6)', hemi: 0.93, sun: 0.38},
-  dusk: {sky: ['#36457a', '#d97c5c', '#f2a86c'], tree: 'rgba(48,50,46,.75)', hemi: 0.87, sun: 0.15},
+  night: {sky: ['#0d1630', '#1b2847', '#2b3452'], tree: 'rgba(18,28,30,.85)', stars: true, hemi: 0.78, sun: 0.0},
+  dawn: {sky: ['#62729e', '#e7aa8c', '#f7dab6'], tree: 'rgba(70,92,72,.65)', hemi: 0.84, sun: 0.18},
+  day: {sky: ['#bcdcec', '#e6f0ee', '#f4efe2'], tree: 'rgba(110,150,90,.55)', hemi: 0.9, sun: 0.32},
+  evening: {sky: ['#95b9d6', '#f2d3a6', '#f6c68e'], tree: 'rgba(96,120,78,.6)', hemi: 0.88, sun: 0.28},
+  dusk: {sky: ['#36457a', '#d97c5c', '#f2a86c'], tree: 'rgba(48,50,46,.75)', hemi: 0.82, sun: 0.1},
 };
 function skyNow(d = new Date()) { const h = d.getHours() + d.getMinutes() / 60; return h < 4.5 || h >= 19.5 ? 'night' : h < 6.5 ? 'dawn' : h < 16 ? 'day' : h < 17.5 ? 'evening' : 'dusk'; }
 function drawWindow(g, w, h, k) {
   const S = SKIES[k], gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, S.sky[0]); gr.addColorStop(.7, S.sky[1]); gr.addColorStop(1, S.sky[2]); g.fillStyle = gr; g.fillRect(0, 0, w, h);
   if (S.stars) { let sd = 9; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647; g.fillStyle = 'rgba(255,246,220,.85)'; for (let i = 0; i < 40; i++) { g.beginPath(); g.arc(r() * w, r() * h * 0.6, 0.8 + r() * 1.4, 0, 7); g.fill(); } }
   g.fillStyle = S.tree; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(i * 64 + 20, h - 40 + (i % 3) * 10, 60 + (i % 4) * 14, 0, 7); g.fill(); }
-  g.fillStyle = '#9c7a56'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10); g.fillRect(0, 0, 10, h); g.fillRect(w / 2 - 5, 0, 10, h);
+  // 上の段の色ガラス
+  const top = h * 0.3, cols = ['rgba(196,120,40,.85)', 'rgba(120,30,40,.8)', 'rgba(70,110,60,.8)', 'rgba(220,180,90,.85)'];
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 2; j++) { g.fillStyle = cols[(i + j * 3) % 4]; g.fillRect(i * w / 8, j * top / 2, w / 8, top / 2); }
+  g.fillStyle = '#2e1b0f'; const bar = (x, y, bw, bh) => g.fillRect(x, y, bw, bh);
+  bar(0, 0, w, 14); bar(0, h - 14, w, 14); bar(0, 0, 14, h); bar(w - 14, 0, 14, h); bar(0, top - 5, w, 10);
+  for (let i = 1; i < 8; i++) bar(i * w / 8 - 2, 0, 4, top); bar(0, top / 2 - 2, w, 4);
+  for (let i = 1; i < 4; i++) bar(i * w / 4 - 4, top, 8, h - top); bar(0, top + (h - top) / 2 - 3, w, 6);
 }
 let skyKey = skyNow();
 const winC = canvas(512, 576, (g, w, h) => drawWindow(g, w, h, skyKey)), winTex = [], LIGHT = {};
@@ -124,175 +102,54 @@ function applySky() { // 時間帯が変わったら窓と光を描きかえる�
   drawWindow(winC.getContext('2d'), winC.width, winC.height, k); winTex.forEach(t => { t.needsUpdate = true; });
   if (LIGHT.hemi) { LIGHT.hemi.intensity = SKIES[k].hemi; LIGHT.sun.intensity = SKIES[k].sun; }
 }
-// 窓の壁（ry はこちら向きの回転）。歩いて抜けられないよう、両方の階に当たり判定も置く
-function winWall(axis, c, a, b, y0, y1, ry, rx, rY, lvs = [0, 1]) {
+// 窓（ry はこちら向きの回転）。歩いて抜けられないよう当たり判定も置く
+function winWall(axis, c, a, b, y0, y1, ry, rx = 1, rY = 1) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a, y1 - y0), new THREE.MeshBasicMaterial({map: (winTex[winTex.length] = tex(winC, rx, rY))}));
   if (axis === 'x') m.position.set(c, (y0 + y1) / 2, (a + b) / 2); else m.position.set((a + b) / 2, (y0 + y1) / 2, c);
-  m.rotation.y = ry; scene.add(m); occluders.push(m); lvs.forEach(lv => segBlock(axis, c, a, b, lv));
+  m.rotation.y = ry; scene.add(m); occluders.push(m); segBlock(axis, c, a, b);
 }
-const slats = canvas(256, 256, (g, w, h) => { g.fillStyle = '#e9dcc6'; g.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) { g.fillStyle = `hsl(32,40%,${70 + (i % 3) * 3}%)`; g.fillRect(i * 32 + 4, 0, 22, h); } });
-function ceilPlane(x0, x1, z0, z1, y, mat) { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat || new THREE.MeshLambertMaterial({map: tex(slats, (x1 - x0) / 2, 1)})); m.rotation.x = Math.PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); scene.add(m); return m; }
-function rail(x0, x1, z0, z1, y = FH) { const w = Math.max(0.04, x1 - x0), d = Math.max(0.04, z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; put(scene, new THREE.BoxGeometry(w, 1.0, d), glass, cx, y + 0.5, cz); put(scene, new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04), oakD, cx, y + 1.02, cz); }
-function stairs(x, w, zb, zt, y0 = 0) { // zb(下端)から zt(上端)へ上る階段。y0 は下端の高さ
-  const n = 18, run = (zb - zt) / n, s = Math.sign(zb - zt);
-  for (let i = 0; i < n; i++) put(scene, box(w, 0.06, Math.abs(run)), oak, x, y0 + (i + 1) * FH / n - 0.03, zb - (i + 0.5) * run);
-  const L = Math.hypot(zb - zt, FH), ang = Math.atan2(FH, Math.abs(zb - zt)) * s;
-  [x - w / 2 + 0.02, x + w / 2 - 0.02].forEach(xx => { const st = put(scene, new THREE.BoxGeometry(0.06, 0.32, L), oakD, xx, y0 + FH / 2 - 0.1, (zb + zt) / 2); st.rotation.x = ang; const g = put(scene, new THREE.BoxGeometry(0.02, 0.9, L), glass, xx, y0 + FH / 2 + 0.5, (zb + zt) / 2); g.rotation.x = ang; const r = put(scene, new THREE.BoxGeometry(0.06, 0.06, L), oakD, xx, y0 + FH / 2 + 0.97, (zb + zt) / 2); r.rotation.x = ang; });
+function ceilPlane(x0, x1, z0, z1, y, mat) { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat || M(0xd9c8a6)); m.rotation.x = Math.PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); scene.add(m); return m; }
+// 琥珀色のガラスのペンダントライト
+const shadeM = new THREE.MeshBasicMaterial({color: 0xf0a850}), bulbM = new THREE.MeshBasicMaterial({color: 0xfff0c8});
+const shadeG = new THREE.SphereGeometry(0.24, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), globeG = new THREE.SphereGeometry(0.09, 12, 8);
+function pendant(x, y, z, top = CEIL, s = 1) {
+  const sh = put(scene, shadeG, shadeM, x, y, z); sh.scale.set(s, s * 0.8, s); sh.material.side = THREE.DoubleSide;
+  put(scene, globeG, bulbM, x, y - 0.04 * s, z).scale.setScalar(s);
+  put(scene, new THREE.CylinderGeometry(0.008, 0.008, top - y), dark, x, (top + y) / 2, z);
 }
-const globe = new THREE.MeshBasicMaterial({color: 0xfff3dc}), globeG = new THREE.SphereGeometry(0.26, 18, 12);
-function pendant(x, y, z, top, s = 1) { const m = put(scene, globeG, globe, x, y, z); m.scale.setScalar(s); put(scene, new THREE.CylinderGeometry(0.008, 0.008, top - y), dark, x, (top + y) / 2, z); }
-const dl = new THREE.MeshBasicMaterial({color: 0xfff6e2}), dg = new THREE.CircleGeometry(0.12, 16);
-function downlight(x, y, z) { const d = new THREE.Mesh(dg, dl); d.rotation.x = Math.PI / 2; d.position.set(x, y, z); scene.add(d); }
-// 部屋の壁の内側に貼る色付きの内張り（当たり判定なし）
-function liner(x0, x1, z0, z1, h, mat, doors = {}) {
-  const o = 0.05, opt = {t: 0.02, noBlock: true, noOcc: true}, D = k => (doors[k] || []).map(([a, b]) => [a, b, 0, DOOR]);
-  wallLine('z', z0 + o, x0, x1, 0, h, D('N'), mat, opt); wallLine('z', z1 - o, x0, x1, 0, h, D('S'), mat, opt);
-  wallLine('x', x0 + o, z0, z1, 0, h, D('W'), mat, opt); wallLine('x', x1 - o, z0, z1, 0, h, D('E'), mat, opt);
-}
-// 出入口の位置（棚を置かない場所にも使う）
-const DOORS = {
-  hallW: [[-11.55, -9.95], [-0.45, 1.15], [6.95, 8.55]],  // ホール西の壁 → 書庫（z）
-  hallN: [[-1.7, -0.1], [5.7, 7.3]],                      // ホール北の壁 → 小部屋（x）
-  bridge: [-1.1, 1.1],                                    // ホール2階 → 橋（z）
-  secret: [-18.32, -16.48],                               // 書庫の北の壁の本棚の扉（x）
-  nA: [-20.5, -18.9], nB: [-27.5, -25.9],                 // x=-3.33 の壁（z）
-  nC: [-17.35, -15.65], nD: [-25, -23.3],                 // x=3.33 の壁（z）
-  nE: [-8, -6.3],                                         // z=-22 の壁（x）
-};
-let secretBlk = null;
-// メインホールの天井（2F→3Fの階段の上だけ抜く）
-const HALL_CEIL = [[-X, 8, -Z, Z], [8, X, -Z, -3], [8, X, 6, Z]];
-const NW = 4.4; // 北の小部屋の天井の高さ
+// 壁の小さなブラケットライト
+function sconce(x, y, z, ry) { const g = new THREE.Group(); put(g, box(0.06, 0.16, 0.04), brass, 0, 0, 0.02); put(g, new THREE.CylinderGeometry(0.06, 0.09, 0.14, 12), shadeM, 0, 0.1, 0.12); g.position.set(x, y, z); g.rotation.y = ry; scene.add(g); }
 
 function building() {
-  floorPlane(-X, X, -Z, Z, 0); floorPlane(-26, -X, -Z, Z, 0, 0xf4ece0); floorPlane(-22, -12, -21, -Z, 0, 0xc9a07a);
-  FLOORS.filter(f => f[4] === FH).forEach(r => { floorPlane(r[0], r[1], r[2], r[3], FH); const w = r[1] - r[0], d = r[3] - r[2]; const s = put(scene, new THREE.BoxGeometry(w, 0.28, d), slabM, (r[0] + r[1]) / 2, FH - 0.15, (r[2] + r[3]) / 2); occluders.push(s); });
-  FLOORS.filter(f => f[4] === F3).forEach(r => { const m = floorPlane(r[0], r[1], r[2], r[3], F3, 0xfff6ea); occluders.push(m); });
-  const op = (list, lo = 0, hi = DOOR) => list.map(([a, b]) => [a, b, lo, hi]);
-  // メインホール: 東と南は大きな窓、西と北は奥の区画への出入口つきの壁
-  winWall('x', X, -Z, Z, 0, CEIL, -Math.PI / 2, 7, 2);
-  winWall('z', Z, -X, X, 0, CEIL, Math.PI, 5, 2);
-  wallLine('x', -X - 0.03, -Z, Z, 0, FH, op(DOORS.hallW), wallM, {trim: true});
-  wallLine('x', -X - 0.03, -Z, Z, FH, CEIL, [[...DOORS.bridge, FH, FH + 2.6]]);
-  wallLine('z', -Z - 0.03, -X, X, 0, FH, op(DOORS.hallN), wallM, {trim: true});
-  wallLine('z', -Z - 0.03, -X, X, FH, CEIL);
-  HALL_CEIL.forEach(r => ceilPlane(...r, CEIL)); // 2F→3Fの階段の上は空けておく
-  // 3F（CDコーナー）: 東と南は窓、西と北は壁
-  winWall('x', X, -Z, Z, F3, F3 + H3, -Math.PI / 2, 7, 1, [2]);
-  winWall('z', Z, -X, X, F3, F3 + H3, Math.PI, 5, 1, [2]);
-  winTex.slice(-2).forEach(t => { t.repeat.y = 0.62; t.offset.y = 0.38; }); // 3Fの窓は空が多めに見える
-  wallLine('x', -X - 0.03, -Z, Z, F3, F3 + H3); wallLine('z', -Z - 0.03, -X, X, F3, F3 + H3);
-  ceilPlane(-X, X, -Z, Z, F3 + H3);
-  // 階段の穴のふち（床の厚み）
-  put(scene, box(0.12, 0.3, 9), oakD, 8 - 0.06, F3 - 0.15, 1.5); put(scene, box(2, 0.3, 0.12), oakD, 9, F3 - 0.15, -3 - 0.06);
-  // 西の書庫: 西の上半分と南は窓、北の壁に本棚の扉
-  wallLine('x', -26, -Z, Z, 0, FH); winWall('x', -26, -Z, Z, FH, CEIL, Math.PI / 2, 7, 1, [1]);
-  winWall('z', Z, -26, -X, 0, CEIL, Math.PI, 4, 2);
-  wallLine('z', -Z - 0.03, -26, -X, 0, FH, [[...DOORS.secret, 0, 1.9]]); wallLine('z', -Z - 0.03, -26, -X, FH, CEIL);
-  segBlock('z', -Z - 0.03, DOORS.secret[0], DOORS.secret[1], 0); secretBlk = blocks[blocks.length - 1]; // 扉が開くまでは通れない
-  ceilPlane(-26, -X, -Z, Z, CEIL);
-  // 北の小部屋: 天井の低い小部屋が扉でつながる
-  wallLine('x', -X, -30, -Z, 0, NW); wallLine('x', X, -30, -Z, 0, NW);
-  wallLine('z', -30, -3.33, X, 0, NW); winWall('z', -30, -X, -3.33, 0, NW, 0, 2, 1, [0]);
-  wallLine('x', -3.33, -30, -Z, 0, NW, op([DOORS.nA, DOORS.nB]), wallM, {trim: true});
-  wallLine('x', 3.33, -30, -Z, 0, NW, op([DOORS.nC, DOORS.nD]), wallM, {trim: true});
-  wallLine('z', -22, -X, X, 0, NW, op([DOORS.nE]), wallM, {trim: true});
-  ceilPlane(-X, X, -30, -Z, NW);
-  // 隠し書斎
-  const green = M(0x55704f);
-  wallLine('x', -22, -21, -Z, 0, 3.2, [], green); wallLine('x', -12, -21, -Z, 0, 3.2, [], green); wallLine('z', -21, -22, -12, 0, 3.2, [], green);
-  wallLine('z', -Z - 0.09, -22, -12, 0, 3.2, [[...DOORS.secret, 0, 1.9]], green, {t: 0.02, noBlock: true, noOcc: true});
-  ceilPlane(-22, -12, -21, -Z, 3.2, M(0x7a5a40));
-  // ダウンライト（ホール1F天井・回廊の下・小部屋）
-  for (let x = -8; x <= 8; x += 4) for (let z = -12; z <= 12; z += 4) if (onFloor(x, z, FH) && !inStair(x, z)) downlight(x, FH - 0.55, z);
-  for (let x = -7.5; x <= 7.5; x += 5) for (let z = -11; z <= 11; z += 5.5) downlight(x, F3 + H3 - 0.3, z); // 3F
-  for (let z = -12; z <= 2; z += 4) downlight(-24, FH - 0.55, z);
-  for (const x of [-6.7, 0, 6.7]) for (const z of [-18, -26]) downlight(x, NW - 0.3, z);
-  // 照明
-  LIGHT.hemi = new THREE.HemisphereLight(0xfff8ee, 0xc8ab88, 0.95); scene.add(LIGHT.hemi);
-  const sun = LIGHT.sun = new THREE.DirectionalLight(0xfff0d8, 0.45); sun.position.set(10, 12, 6); scene.add(sun);
+  floorPlane(-X, X, -Z, Z, 0);
+  // 南: 入口のガラス戸と、その両側の格子窓（上は色ガラス）
+  const DOOR = [-1.0, 1.0], WL = [-6.4, -1.6], WR = [1.6, 6.4], wlo = 0.85, whi = 2.55;
+  wallLine('z', Z, -X, X, 0, CEIL, [[...WL, wlo, whi], [...DOOR, 0, 2.4], [...WR, wlo, whi]], wallM, {noBlock: true});
+  winWall('z', Z + 0.03, ...WL, wlo, whi, Math.PI); winWall('z', Z + 0.03, ...WR, wlo, whi, Math.PI);
+  winWall('z', Z + 0.03, ...DOOR, 0, 2.4, Math.PI); winTex[winTex.length - 1].repeat.x = 0.5;
+  segBlock('z', Z, -X, X);
+  // 入口の戸の枠と取っ手、窓枠
+  [DOOR, WL, WR].forEach(([a, b], i) => { const lo = i ? wlo : 0, hi = i ? whi : 2.4; put(scene, box(b - a + 0.16, 0.1, 0.12), oakD, (a + b) / 2, hi + 0.05, Z - 0.04); put(scene, box(0.08, hi - lo, 0.12), oakD, a - 0.04, (lo + hi) / 2, Z - 0.04); put(scene, box(0.08, hi - lo, 0.12), oakD, b + 0.04, (lo + hi) / 2, Z - 0.04); if (i) put(scene, box(b - a + 0.2, 0.06, 0.26), oakD, (a + b) / 2, lo - 0.03, Z - 0.1); });
+  put(scene, box(0.04, 0.4, 0.04), brass, 0.75, 1.05, Z - 0.08);
+  // 西・北・東: しっくいの壁（ほとんど書架で隠れる）
+  wallLine('x', -X, -Z, Z, 0, CEIL); wallLine('x', X, -Z, Z, 0, CEIL); wallLine('z', -Z, -X, X, 0, CEIL);
+  // 腰板（ダークウッド）と、天井の回り縁
+  const pnl = {t: 0.03, noBlock: true, noOcc: true};
+  wallLine('x', -X + 0.04, -Z, Z, 0, 1.0, [], oakD, pnl); wallLine('x', X - 0.04, -Z, Z, 0, 1.0, [], oakD, pnl);
+  wallLine('z', -Z + 0.04, -X, X, 0, 1.0, [], oakD, pnl); wallLine('z', Z - 0.04, -X, X, 0, wlo, [[...DOOR, 0, 2.4]], oakD, pnl);
+  [['x', -X + 0.06], ['x', X - 0.06], ['z', -Z + 0.06], ['z', Z - 0.06]].forEach(([a, c]) => wallLine(a, c, a === 'x' ? -Z : -X, a === 'x' ? Z : X, CEIL - 0.12, CEIL, [], oakD, {t: 0.1, noBlock: true, noOcc: true}));
+  // 天井: 生成りの天井に、こげ茶の梁
+  ceilPlane(-X, X, -Z, Z, CEIL, new THREE.MeshLambertMaterial({color: 0xd8c7a4, emissive: 0x3a2a18})); // 下からの光が少ないので、少し自分で明るく
+  for (let z = -Z + 1.5; z < Z; z += 2.0) put(scene, box(2 * X, 0.16, 0.14), oakD, 0, CEIL - 0.08, z);
+  put(scene, box(0.16, 0.12, 2 * Z), oakD, -2.4, CEIL - 0.2, 0); put(scene, box(0.16, 0.12, 2 * Z), oakD, 2.4, CEIL - 0.2, 0);
+  // 照明: やわらかい琥珀色
+  LIGHT.hemi = new THREE.HemisphereLight(0xffe4c0, 0x4a2c18, 0.9); scene.add(LIGHT.hemi);
+  const sun = LIGHT.sun = new THREE.DirectionalLight(0xffd8a8, 0.3); sun.position.set(2, 6, 10); scene.add(sun);
   applySky(); setInterval(applySky, 3 * 60 * 1000);
-  [[0, 6.6, 0], [-6, 3, -6], [-6, 7.5, 9], [-18, 7, 0], [0, 3.6, -22], [-4, F3 + 3, -6], [3, F3 + 3, 6]].forEach(p => { const L = new THREE.PointLight(0xffe2b8, 0.5, 18, 1.5); L.position.set(...p); scene.add(L); });
-  const lamp = new THREE.PointLight(0xffc880, 0.7, 9, 1.5); lamp.position.set(-17, 2.6, -17.5); scene.add(lamp);
-  // 吹き抜けのペンダント
-  [[-2, 6.8, -3], [2, 7.3, -2], [-1.5, 7.6, 2.5], [2.2, 6.9, 3.4], [0, 6.4, 0]].forEach(([x, y, z]) => pendant(x, y, z, CEIL));
-  // 書庫の路地の上のペンダント
-  for (const x of [-11.5, -14.4, -17.4, -20.25]) for (const z of [-9, -3, 5, 11]) pendant(x, 6.2 + ((x * 3 + z) % 3 + 3) % 3 * 0.35, z, CEIL, 0.8);
-  // 吹き抜け・回廊・橋の手すり
-  rail(-4, 4, -6, -6); rail(-4, 4, 6, 6); rail(-4, -4, -6, 6); rail(4, 4, -6, 6);
-  rail(5.6, 5.6, -3, 6); rail(8, 8, -3, 6); rail(5.6, 8, 6, 6);
-  rail(-22, -22, -Z, -1); rail(-22, -22, 1, 3); rail(-23.6, -22, 3, 3);
-  rail(-22, -X, -1, -1); rail(-22, -X, 1, 1);
-  rail(8, 8, -3, 6, F3); rail(8, X, -3, -3, F3); // 3Fの階段の穴
-  // 階段（ホールの右側と、書庫の西の奥）。2F→3Fは窓ぎわを折り返して上る
-  stairs(6.8, 2.4, 6, -3);
-  stairs(9, 2.0, -3, 6, FH);
-  stairs(-24.8, 2.4, 12, 3); // 登り口の前に2mの余裕をとる
-  architecture();
-}
-
-// ---- 木の建築: 縦格子（ルーバー）・重ねた天井の格子・やわらかい間接光 ----
-// 細い木材を重ねて、壁の上部と天井を包む（実在の建物の複製ではなく、木の格子の作風を参考にしたもの）
-const slatM = M(0xdcb486), slatM2 = M(0xc99d6c), ledM = new THREE.MeshBasicMaterial({color: 0xfff0cc});
-const glowM = new THREE.MeshBasicMaterial({map: tex(canvas(32, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#fbeedb'); gr.addColorStop(0.75, '#f7e2c0'); gr.addColorStop(1, '#fff4dc'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }))});
-const q20 = v => Math.round(v * 20) / 20;
-// 壁の前に縦格子。dir は部屋側の向き（+1/-1）。gaps: [a, b, この高さより上だけ格子（Infinityなら置かない）]
-function louver(axis, c, a, b, y0, y1, dir, gaps = [], step = 0.13) {
-  const gy0 = gaps.some(([, , t]) => isFinite(t)) ? Math.max(y0, ...gaps.filter(([, , t]) => isFinite(t)).map(([, , t]) => t)) : y0;
-  // 通り抜ける開口（Infinity）は光る面も置かない。置くと壁に見えてすり抜けられてしまう
-  const open = gaps.filter(([, , t]) => !isFinite(t)).sort((p, q) => p[0] - q[0]), segs = []; let from = a;
-  open.forEach(([p, q]) => { if (p > from) segs.push([from, p]); from = Math.max(from, q); }); if (b > from) segs.push([from, b]);
-  segs.forEach(([sa, sb]) => {
-    const pl = new THREE.Mesh(new THREE.PlaneGeometry(sb - sa, y1 - gy0), glowM);
-    if (axis === 'x') { pl.position.set(c + dir * 0.012, (gy0 + y1) / 2, (sa + sb) / 2); pl.rotation.y = dir * Math.PI / 2; } else { pl.position.set((sa + sb) / 2, (gy0 + y1) / 2, c + dir * 0.012); pl.rotation.y = dir > 0 ? 0 : Math.PI; }
-    scene.add(pl);
-  });
-  for (let u = a + step / 2; u < b; u += step) {
-    const hit = gaps.filter(([p, q]) => u > p - 0.12 && u < q + 0.12), lo = hit.length ? Math.max(y0, ...hit.map(g => g[2])) : y0; // 重なる開口はいちばん高いものに合わせる
-    if (lo >= y1 - 0.1) continue;
-    const hh = q20(y1 - lo);
-    if (axis === 'x') put(scene, box(0.1, hh, 0.035), slatM, c + dir * 0.08, lo + hh / 2, u); else put(scene, box(0.035, hh, 0.1), slatM, u, lo + hh / 2, c + dir * 0.08);
-  }
-  // 格子の足もとに、間接照明の光の線
-  segs.forEach(([sa, sb]) => { if (axis === 'x') put(scene, box(0.03, 0.025, sb - sa), ledM, c + dir * 0.15, y0 + 0.02, (sa + sb) / 2); else put(scene, box(sb - sa, 0.025, 0.03), ledM, (sa + sb) / 2, y0 + 0.02, c + dir * 0.15); });
-}
-// 天井に細い木の格子を2層に重ねる
-function battens(x0, x1, z0, z1, y, fine = 0.32, coarse = 1.6) {
-  const L = q20(z1 - z0), W = q20(x1 - x0);
-  for (let x = x0 + fine / 2; x < x1; x += fine) put(scene, box(0.05, 0.08, L), slatM, x, y - 0.06, (z0 + z1) / 2);
-  for (let z = z0 + coarse / 2; z < z1; z += coarse) put(scene, box(W, 0.14, 0.09), slatM2, (x0 + x1) / 2, y - 0.17, z);
-}
-// 吹き抜けのふちを包む短い縦格子
-function fascia(axis, c, a, b, dir, skip = []) { for (let u = a + 0.06; u < b; u += 0.12) { if (skip.some(([p, q]) => u > p && u < q)) continue; if (axis === 'x') put(scene, box(0.08, 0.95, 0.03), slatM, c + dir * 0.06, FH - 0.37, u); else put(scene, box(0.03, 0.95, 0.08), slatM, u, FH - 0.37, c + dir * 0.06); } }
-function architecture() {
-  const door = (list, t = 3.0) => list.map(([a, b]) => [a, b, t]);
-  // メインホール: 西と北の壁の上部（1Fは2階の床まで、2Fは天井まで）
-  louver('x', -X, -Z, Z, 2.45, FH - 0.28, 1, door(DOORS.hallW));
-  louver('x', -X, -Z, Z, FH + 2.45, CEIL, 1, [[...DOORS.bridge, FH + 3.0]]);
-  louver('z', -Z, -X, X, 2.45, FH - 0.28, 1, door(DOORS.hallN));
-  louver('z', -Z, -X, X, FH + 2.45, CEIL, 1);
-  HALL_CEIL.forEach(r => battens(...r, CEIL));
-  // 3F: 西と北の壁の上部の格子と、天井の格子
-  louver('x', -X, -Z, Z, F3 + 2.3, F3 + H3, 1); louver('z', -Z, -X, X, F3 + 2.3, F3 + H3, 1);
-  battens(-X, X, -Z, Z, F3 + H3, 0.32, 1.6);
-  fascia('x', -4, -6, 6, 1); fascia('x', 4, -6, 6, -1); fascia('z', -6, -4, 4, 1, [[0.3, 3.3]]); // ランキングのモニターがつり下がる所は空ける fascia('z', 6, -4, 4, -1);
-  // 西の書庫: 東と北の壁の上部、天井
-  louver('x', -X - 0.06, -Z, Z, 2.45, CEIL, -1, [...door(DOORS.hallW), [-1.25, 1.25, Infinity]]);
-  louver('z', -Z - 0.06, -26, -X, 2.45, CEIL, 1);
-  battens(-26, -X, -Z, Z, CEIL);
-  // 2階の床の裏（1Fの天井）にも格子
-  FLOORS.filter(f => f[4] === FH).forEach(f => battens(f[0], f[1], f[2], f[3], FH - 0.28, 0.32, 1.6));
-  // 北の小部屋: 壁の上部の格子と天井の格子（星の小部屋は星空のまま）
-  const D = DOORS, rooms = [[-X, -3.33, -22, -Z, {E: [D.nA], N: [D.nE]}], [-3.33, 3.33, -22, -Z, {S: [D.hallN[0]], W: [D.nA], E: [D.nC]}], [3.33, X, -22, -Z, {S: [D.hallN[1]], W: [D.nC]}],
-    [-X, -3.33, -30, -22, {S: [D.nE], E: [D.nB], noN: true}], [-3.33, 3.33, -30, -22, {W: [D.nB], E: [D.nD]}]];
-  rooms.forEach(([x0, x1, z0, z1, d]) => {
-    const g = k => door(d[k] || []);
-    if (!d.noN) louver('z', z0 + 0.03, x0, x1, 2.45, NW - 0.25, 1, g('N'), 0.16);
-    louver('z', z1 - 0.06, x0, x1, 2.45, NW - 0.25, -1, g('S'), 0.16);
-    louver('x', x0 + 0.03, z0, z1, 2.45, NW - 0.25, 1, g('W'), 0.16);
-    louver('x', x1 - 0.03, z0, z1, 2.45, NW - 0.25, -1, g('E'), 0.16);
-  });
-  battens(-X, 3.33, -30, -Z, NW, 0.32, 1.2); battens(3.33, X, -22, -Z, NW, 0.32, 1.2);
+  [[0, 2.7, -4.5], [0, 2.7, 4.0]].forEach(p => { const L = new THREE.PointLight(0xffc888, 0.55, 13, 1.5); L.position.set(...p); scene.add(L); });
+  // 壁のブラケットライト（書架の上）
+  for (const z of [-6.6, -2.9, 0.8]) { sconce(-X + 0.06, 2.95, z, Math.PI / 2); sconce(X - 0.06, 2.95, z, -Math.PI / 2); }
+  for (const x of [-4.6, 0, 4.6]) sconce(x, 2.95, -Z + 0.06, 0);
 }
 
 // ---- 本棚 ----
@@ -345,23 +202,35 @@ function coverImage(b, cb) {
   if (!e) { e = {img: null, ok: false, cbs: []}; imgCache.set(b.img, e); coverLoad(b.img, im => { e.img = im; e.ok = true; e.cbs.forEach(f => f(im)); e.cbs = []; }); if (imgCache.size > 400) imgCache.delete(imgCache.keys().next().value); }
   if (e.ok) cb(e.img); else e.cbs.push(cb);
 }
-function buildRowTex(rec) {
-  const sc = COARSE ? 0.5 : 0.75, c = document.createElement('canvas'); c.width = CW * sc; c.height = CH * sc;
+function buildRowTex(rec, hi) {
+  const sc = hi ? (COARSE ? 1 : 1.5) : COARSE ? 0.5 : 0.75, c = document.createElement('canvas'); c.width = CW * sc; c.height = CH * sc;
   const g = c.getContext('2d'); g.scale(sc, sc);
   for (const sg of rec.segs) spineDraw(g, sg);
-  const t = tex(c); rec.tex = t; rec.mat.map = t; rec.mat.needsUpdate = true;
+  const t = tex(c); rec.tex = t; rec.hi = !!hi; rec.mat.map = t; rec.mat.needsUpdate = true;
   for (const sg of rec.segs) if (sg.face && sg.bk.img) coverImage(sg.bk, img => { if (rec.tex !== t) return; g.drawImage(img, sg.x0, CH - sg.h, sg.x1 - sg.x0, sg.h); t.needsUpdate = true; });
 }
-function dropRowTex(rec) { if (!rec.tex) return; rec.mat.map = farTex(rec.gi); rec.mat.needsUpdate = true; rec.tex.dispose(); rec.tex = null; }
-let rowTick = 0;
+function dropRowTex(rec) { if (!rec.tex) return; rec.mat.map = farTex(rec.gi); rec.mat.needsUpdate = true; rec.tex.dispose(); rec.tex = null; rec.hi = false; }
+let rowTick = 0, hiRows = [];
+const HI_MAX = 6;
 function updateShelfRows(now) {
   if (now - rowTick < 250 || !BROWS.length) return; rowTick = now;
-  const p = cam.position, MAX = COARSE ? 30 : 80, DIST = COARSE ? 9 : 13;
+  const p = cam.position, MAX = COARSE ? 30 : 80, DIST = (COARSE ? 9 : 13) * Math.min(2.5, zoom);
+  // 裏側や真横からしか見えない段は描かない。ズーム中は、見ている方向の段を近い段と同じように扱う（遠くの棚も本の絵になる）
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw), cone = Math.cos(Math.min(1.2, cam.fov * cam.aspect * Math.PI / 360 + 0.15));
+  for (const r of BROWS) if (r.draw && r.nrm) r.draw.visible = (r.pos.x - p.x) * r.nrm.x + (r.pos.z - p.z) * r.nrm.z < 0.3; // 裏側からしか見えない段は描かない
   const near = [];
-  for (const r of BROWS) { if (!r.segs.length || Math.abs(r.pos.y - p.y) > 3) continue; const d = Math.hypot(r.pos.x - p.x, r.pos.z - p.z); if (d < DIST) near.push([d, r]); }
+  for (const r of BROWS) { if (!r.segs.length || Math.abs(r.pos.y - p.y) > 3) continue; const dx = r.pos.x - p.x, dz = r.pos.z - p.z; let d = Math.hypot(dx, dz); if (d > 1.2 && dx * r.nrm.x + dz * r.nrm.z > -0.15 * d) continue; if (zoom > 1.2) d = (dx * fx + dz * fz) / (d || 1) > cone ? d / zoom : d * 1.5; if (d < DIST) near.push([d, r]); }
   near.sort((a, b) => a[0] - b[0]); const want = new Set(near.slice(0, MAX).map(x => x[1]));
-  for (const r of BROWS) if (r.tex && !want.has(r)) dropRowTex(r);
-  let built = 0; for (const r of want) { if (r.tex) continue; buildRowTex(r); if (++built >= (COARSE ? 2 : 4)) break; }
+  // ズーム中は、見ている段（PCはマウスの先、スマホは真ん中）だけ細かい絵に描き直して、表紙や背の文字をくっきりさせる
+  if (zoom > 1.3) {
+    ndc.set((COARSE ? 0.5 : focusX / innerWidth) * 2 - 1, 1 - (COARSE ? 0.5 : focusY / innerHeight) * 2); ray.setFromCamera(ndc, cam); ray.far = 20;
+    const h = ray.intersectObjects([...rows, ...occluders])[0], fr = h && h.object.userData.segs && BROWS.find(r => r.mat === h.object.material);
+    if (fr && fr.segs.length) { want.add(fr); if (!fr.hi) { dropRowTex(fr); buildRowTex(fr, true); hiRows = hiRows.filter(r => r !== fr); hiRows.push(fr); } }
+  }
+  while (hiRows.length > HI_MAX) { const r = hiRows.shift(); if (r.hi) dropRowTex(r); }
+  for (const r of hiRows) want.add(r);
+  for (const r of BROWS) if (r.tex && !want.has(r)) { dropRowTex(r); hiRows = hiRows.filter(x => x !== r); }
+  let built = 0; for (const r of want) { if (r.tex) continue; buildRowTex(r); if (++built >= (COARSE ? 2 : 4) * (zoom > 1.2 ? 2 : 1)) break; }
 }
 // 店の棚（段）にジャンルと本を割り当てる。平台に置いた本は棚に置かない（同じ本が2か所に出ないように）
 let allocated = false;
@@ -384,26 +253,27 @@ function allocateShelves() {
   const unique = B >= R * 5; // 本が少ないとき（試作の青空文庫など）は、平台の本も含めて同じ本をくり返して棚を埋める
   if (!unique) GN.forEach((g, k) => { pools[k] = ALL.filter(b => b.genre === g); });
   GN.forEach((g, k) => {
-    const rs = UNITS.filter(u => u.gi === k).flatMap(u => u.rows), pool = pools[k]; if (!rs.length || !pool.length) return;
+    const rs = UNITS.filter(u => u.gi === k).flatMap(u => u.rows), pool = unique ? pools[k].slice(0, rs.length * 9) : pools[k]; if (!rs.length || !pool.length) return; // 1段9冊まで（データが多すぎても段からはみ出さない）
     rs.forEach((r, n) => {
       let books;
       if (unique) books = pool.slice(Math.floor(n * pool.length / rs.length), Math.floor((n + 1) * pool.length / rs.length));
       else { books = []; for (let m = 0; m < 30; m++) books.push(pool[(n * 7 + m * 3) % pool.length]); }
       r.gi = k; r.segs.length = 0; layoutRow(books).forEach(sg => r.segs.push(sg));
       if (!unique) { const keep = []; let w = 0; for (const sg of r.segs) { if (sg.x1 > CW - 40) break; keep.push(sg); } r.segs.length = 0; keep.forEach(sg => r.segs.push(sg)); }
-      r.mat.map = farTex(k); if (!r.pos) r.pos = r.mesh.getWorldPosition(new THREE.Vector3());
+      r.mat.map = farTex(k); if (!r.pos) { r.pos = r.mesh.getWorldPosition(new THREE.Vector3()); r.nrm = r.mesh.getWorldDirection(new THREE.Vector3()); } // nrm: 段の表が向いている方向
     });
   });
-  for (const u of UNITS) { if (u.sign.material !== signMat(GN[u.gi])) u.sign.material = signMat(GN[u.gi]); if (u.tall === true && u.y === 0 && !spots[GN[u.gi]]) spots[GN[u.gi]] = {x: u.x, y: u.y, z: u.z, rot: u.rot}; }
+  for (const u of UNITS) { if (u.sign.material !== signMat(GN[u.gi])) u.sign.material = signMat(GN[u.gi]); if (u.tall === true && !spots[GN[u.gi]]) spots[GN[u.gi]] = {x: u.x, y: u.y, z: u.z, rot: u.rot}; }
+  for (const u of UNITS) if (!spots[GN[u.gi]]) spots[GN[u.gi]] = {x: u.x, y: u.y, z: u.z, rot: u.rot}; // 島の棚だけのジャンルも「棚へ行く」で案内できるように
 }
 const signCache = {};
-function signMat(text) { return signCache[text] || (signCache[text] = new THREE.MeshLambertMaterial({map: tex(canvas(512, 80, (g, w, h) => { g.fillStyle = '#f7f1e6'; g.fillRect(0, 0, w, h); g.fillStyle = '#2b2118'; g.font = '700 46px "Shippori Mincho",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 2); }))})); }
+function signMat(text) { return signCache[text] || (signCache[text] = new THREE.MeshBasicMaterial({map: tex(canvas(512, 80, (g, w, h) => { g.fillStyle = '#2a190e'; g.fillRect(0, 0, w, h); g.strokeStyle = '#b8924a'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = '#ecc97e'; g.font = '700 46px "Shippori Mincho",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 2); }))})); }
 const spots = {}, rows = [], rowGeo = new THREE.PlaneGeometry(PW, PH), signGeo = new THREE.PlaneGeometry(1.1, 0.17);
 function shelf(x, y, z, rot, gi, sd, tall) {
   // 現実の書店の棚のように、どの段も手が届く高さにして本を並べる。いちばん下はストッカー（引き出し）
   // tall: true=背の高い壁・通路の棚（4段） / 'mid'=中くらいの棚（3段） / false=腰の高さの平台まわりの棚（2段）
   gi = ((gi % GN.length) + GN.length) % GN.length;
-  const MID = tall === 'mid', n = tall === true ? 4 : MID ? 3 : 2, W = 1.8, D = 0.4, base = 0.36, rh = 0.42, top = base + n * rh, H = tall ? top + 0.24 : top + 0.03, g = new THREE.Group();
+  const MID = tall === 'mid', n = tall === true ? 5 : MID ? 3 : 2, W = 1.8, D = 0.4, base = 0.36, rh = 0.42, top = base + n * rh, H = tall ? top + 0.24 : top + 0.03, g = new THREE.Group();
   put(g, box(W, H, 0.03), oakD, 0, H / 2, -D / 2 + 0.015);
   [-1, 1].forEach(s => put(g, box(0.05, H, D), oak, s * (W / 2 - 0.025), H / 2, 0));
   for (let i = 0; i <= n; i++) put(g, box(W, 0.035, D), oak, 0, base + i * rh, 0);
@@ -415,7 +285,7 @@ function shelf(x, y, z, rot, gi, sd, tall) {
   else { const s = unit.sign = put(g, signGeo, signMat(GN[gi]), 0, H + 0.1, D / 2 - 0.06); s.scale.set(0.8, 0.8, 1); }
   UNITS.push(unit);
   for (let i = 0; i < n; i++) {
-    const y0 = base + i * rh + 0.0175, mat = new THREE.MeshLambertMaterial({map: farTex(gi), alphaTest: 0.5});
+    const y0 = base + i * rh + 0.0175, mat = new THREE.MeshBasicMaterial({map: farTex(gi), alphaTest: 0.5, color: 0xf3eadc}); // 本は照明に左右されない色で（暗い店でも表紙がはっきり見える）
     const r = put(g, rowGeo, mat, 0, y0 + PH / 2, D / 2 - 0.03); r.userData.segs = []; rows.push(r);
     const rec = {mat, mesh: r, segs: r.userData.segs, gi, tex: null, pos: null}; BROWS.push(rec); unit.rows.push(rec);
   }
@@ -462,7 +332,7 @@ function findBook(t) { for (let gi = 0; gi < GN.length; gi++) { const bi = GENRE
 function displayTable(name, x, y, z, w, d, def) {
   table(x, y, z, w, d, 0.75);
   const rots = def.map(() => (rnd() - 0.5) * 0.3); // 並びが変わってもほかの場所の見た目が変わらないよう、乱数は決まった数だけ使う
-  const own = ((HIRAOKI[name] || {}).books || []).map(findBook).filter(Boolean).slice(0, def.length);
+  const own = ((HIRAOKI[name] || (name === 'おすすめの平台' && HIRAOKI['ラウンジの平台']) || {}).books || []).map(findBook).filter(Boolean).slice(0, def.length);
   const picks = own.length ? own : def.filter(([gi, bi]) => GN[gi] && GENRES[GN[gi]][bi]);
   picks.forEach(([gi, bi], i) => { const b = GENRES[GN[gi]][bi], bk = mkBook(b, GN[gi], PAL[(gi * 5 + bi * 3) % PAL.length]), col = bk.col; TABLE_T.add(b[0]);
     const per = Math.ceil(picks.length / 2), cx = x - w / 2 + (w / per) * (i % per + 0.5), cz = z + (i < per ? -d / 4 : d / 4);
@@ -470,7 +340,6 @@ function displayTable(name, x, y, z, w, d, def) {
     loadCover(bk, cm);
     m.rotation.y = rots[i]; m.userData = {bk, flat: true, y0: y + 0.8, table: name}; feats.push(m); });
 }
-function tree(x, z) { put(scene, new THREE.CylinderGeometry(0.18, 0.3, 6.5, 12), M(0x8a6a4a), x, 3.25, z); put(scene, new THREE.CylinderGeometry(0.9, 0.8, 0.5, 24), oakD, x, 0.25, z); [[0, 6.6, 0, 1.6], [1, 5.9, .4, 1.2], [-1, 6.0, -.3, 1.25], [.2, 7.4, -.6, 1.1], [-.3, 5.4, .9, 1.0]].forEach(([dx, dy, dz, r], i) => put(scene, new THREE.SphereGeometry(r, 16, 12), i % 2 ? leaf2 : leaf, x + dx, dy, z + dz)); block(x - .9, x + .9, z - .9, z + .9, 0); }
 
 function sign(text, x, y, z, rot, s = 1, both = false) { const m = put(scene, signGeo, signMat(text), x, y, z); m.rotation.y = rot; m.scale.set(s, s, 1); if (both) sign(text, x - Math.sin(rot) * 0.01, y, z - Math.cos(rot) * 0.01, rot + Math.PI, s); return m; }
 function rug(x, z, w, d, col, round) {
@@ -479,118 +348,64 @@ function rug(x, z, w, d, col, round) {
   m.rotation.x = -Math.PI / 2; m.position.set(x, 0.012, z); scene.add(m);
 }
 function floorLamp(x, y, z) { put(scene, new THREE.CylinderGeometry(0.02, 0.02, 1.5, 8), dark, x, y + 0.75, z); put(scene, new THREE.CylinderGeometry(0.16, 0.22, 0.26, 16), new THREE.MeshBasicMaterial({color: 0xffe6b8}), x, y + 1.55, z); put(scene, new THREE.CylinderGeometry(0.18, 0.18, 0.03, 16), dark, x, y + 0.015, z); block(x - 0.2, x + 0.2, z - 0.2, z + 0.2, lvOf(y)); }
-// 背中合わせの書架（路地の壁になる）
-function pairX(xc, z, gi, sd) { shelf(xc + 0.19, 0, z, Math.PI / 2, gi, sd, true); shelf(xc - 0.19, 0, z, -Math.PI / 2, gi + 2, sd + 5, true); }
-function pairZ(x, zc, gi, sd) { shelf(x, 0, zc + 0.19, 0, gi, sd, true); shelf(x, 0, zc - 0.19, Math.PI, gi + 1, sd + 3, true); }
-// 小部屋の四方の壁に書架を並べる。doors は {N, S, W, E} ごとの出入口の区間
-function roomShelves(x0, x1, z0, z1, gi, tall, doors = {}, sides = 'NSWE', y = 0) {
-  const o = 0.27, e = 0.5, d = k => (doors[k] || []).map(([a, b]) => [a - 0.1, b + 0.1]);
-  if (sides.includes('N')) shelfRun('z', z0 + o, x0 + e, x1 - e, y, 0, gi, tall, d('N'), 0);
-  if (sides.includes('S')) shelfRun('z', z1 - o, x0 + e, x1 - e, y, Math.PI, gi + 1, tall, d('S'), 3);
-  if (sides.includes('W')) shelfRun('x', x0 + o, z0 + e, z1 - e, y, Math.PI / 2, gi + 2, tall, d('W'), 5);
-  if (sides.includes('E')) shelfRun('x', x1 - o, z0 + e, z1 - e, y, -Math.PI / 2, gi + 3, tall, d('E'), 7);
+
+// 背もたれの高いベルベットのベンチ（純喫茶のボックス席）。rot=0 で +z を向いて座る
+function bench(x, z, rot, w = 1.3) {
+  const g = new THREE.Group();
+  put(g, box(w, 0.42, 0.55), oakD, 0, 0.21, 0); put(g, box(w - 0.06, 0.1, 0.5), fabric, 0, 0.47, 0.01);
+  put(g, box(w, 1.25, 0.1), oakD, 0, 0.62, -0.27); put(g, box(w - 0.08, 0.62, 0.06), fabric, 0, 0.86, -0.2);
+  g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
+  const side = Math.abs(Math.sin(rot)) > 0.5, hx = side ? 0.33 : w / 2, hz = side ? w / 2 : 0.33; block(x - hx, x + hx, z - hz, z + hz);
 }
-const widen = d => d.map(([a, b]) => [a - 0.1, b + 0.1]);
+// 大理石の天板の小さなテーブル
+function cafeTable(x, z, w, d, h = 0.72) { put(scene, box(w, 0.04, d), white, x, h, z); put(scene, box(0.08, h, 0.08), dark, x, h / 2, z); put(scene, box(0.5, 0.03, 0.5), dark, x, 0.015, z); block(x - w / 2, x + w / 2, z - d / 2, z + d / 2); }
+// カウンターの丸いすつき
+function stool(x, z) { put(scene, new THREE.CylinderGeometry(0.19, 0.19, 0.08, 16), fabric, x, 0.74, z); put(scene, new THREE.CylinderGeometry(0.03, 0.03, 0.7, 8), brass, x, 0.35, z); put(scene, new THREE.CylinderGeometry(0.2, 0.22, 0.03, 16), brass, x, 0.015, z); block(x - 0.2, x + 0.2, z - 0.2, z + 0.2); }
+// サイフォン（ガラスの球と、上のロート）
+function siphon(x, y, z) { put(scene, box(0.16, 0.02, 0.16), dark, x, y + 0.01, z); put(scene, new THREE.SphereGeometry(0.075, 14, 10), glass, x, y + 0.1, z); put(scene, new THREE.CylinderGeometry(0.05, 0.035, 0.16, 12), glass, x, y + 0.26, z); put(scene, new THREE.CylinderGeometry(0.004, 0.004, 0.28, 6), brass, x + 0.09, y + 0.15, z); }
+
+// 店内の配置。ほかのファイル（季節・セール・CD・試し読み）は、ここの PLACES を見て物を置く
+const PLACES = {
+  hiraoki: {x: 0, z: 1.6, w: 2.4, d: 1.2},          // ① 店主のおすすめの平台（真ん中）
+  sale: {x: -3.4, z: 1.6, w: 2.4, d: 1.1},           // ② Kindleセール・新刊の平台（左）
+  cd: {x: 3.4, z: 1.6, w: 2.2, d: 1.1},              // ③ CDのおすすめ盤の平台（右）
+  season: {x: 1.55, z: 8.6, w: 0.8, d: 0.36},        // 季節の飾り棚（入口の右の壁ぎわ）
+  corner: {easel: [-2.7, 6.4, 1.15], stack: [-5.45, 0.26, 7.95]}, // 試し読みコーナー（ボックス席）
+  listen: {x: 4.6, y: 1.09, z: 3.75},                // カウンターの端のレコードプレーヤー（試聴の一覧）
+};
 
 function layout() {
-  // ===== メインホール =====
-  for (const y of [0, FH]) {
-    const lv = y ? 1 : 0;
-    // 西の壁ぎわ（1Fは書庫への入口3つ、2Fは橋への出口を空ける）
-    // 2Fは3000冊に合わせて書架を1つおきにし、あいだに鉢植えを置く
-    for (let i = 0; i < 13; i++) { if (lv ? (i === 6 || i === 7) : (i === 1 || i === 7 || i === 11)) continue; if (lv && i % 2) { plant(-9.55, y, -12.6 + i * 1.85, 0.8); continue; } shelf(-9.78, y, -12.6 + i * 1.85, Math.PI / 2, (Math.floor(i / 3) + lv * 2) % 5, i, true); }
-    // 北の壁ぎわ（1Fは小部屋への入口2つを空ける）
-    for (let i = 0; i < 10; i++) { if (!lv && (i === 4 || i === 8)) continue; if (lv && i % 2) { plant(-8.3 + i * 1.85, y, -13.55, 0.8); continue; } shelf(-8.3 + i * 1.85, y, -13.78, 0, (Math.floor(i / 3) + 1 + lv * 2) % 5, i + 3, true); }
-    [[-10, -8.15], [-3.5, -1.65], [3, 4.85]].forEach((pair, j) => pair.forEach((z, k) => { if (lv && j === 2) return; shelf(-7.0, y, z, -Math.PI / 2, (j + k + lv) % 5, j * 2 + k, false); shelf(-6.62, y, z, Math.PI / 2, (j + k + 3 + lv) % 5, j * 2 + k + 1, false); }));
-  }
-  DOORS.hallW.forEach(([a, b]) => sign('路地の書庫', -9.62, 3.25, (a + b) / 2, Math.PI / 2, 1));
-  DOORS.hallN.forEach(([a, b]) => sign('小部屋めぐり', (a + b) / 2, 3.25, -13.62, 0, 1));
-  sign('書庫の回廊へ', -9.62, FH + 2.95, 0, Math.PI / 2, 1);
-  sign('3F CDコーナー', 9.0, FH + 2.75, -3.1, Math.PI, 1, true); // 2Fの階段の上り口
-  sign('2F・3F CDコーナー', 6.8, 2.75, 6.25, 0, 1);
-  // 1F: 吹き抜けのラウンジ
-  tree(0, -2.8);
-  sofa(-2.4, 0, -2.8, Math.PI / 2, fabric); sofa(2.4, 0, -2.8, -Math.PI / 2, fabric);
-  displayTable('ラウンジの平台', 0, 0, 2.4, 3.0, 1.3, [[0, 0], [1, 0], [2, 0], [3, 1], [4, 3], [0, 6], [1, 3], [2, 6]]);
-  displayTable('入口近くの平台', -5, 0, 10, 2.2, 1.1, [[0, 1], [0, 3], [1, 1], [4, 0], [2, 1], [3, 0]]);
-  plant(-3.5, 0, 5.5); plant(3.5, 0, 5.5); plant(3.6, 0, -5.4, 1.2); plant(-3.6, 0, -5.4, 1.2);
-  sofa(9.0, 0, -11, -Math.PI / 2, fabric2, 1.6); sofa(9.0, 0, -8.2, -Math.PI / 2, fabric2, 1.6); table(7.8, 0, -9.6, 0.8, 0.8);
-  plant(6.8, 0, 0.5); plant(6.8, 0, -1.8);
-  // カフェカウンター
-  put(scene, box(3.0, 1.05, 0.7), oakD, 8.0, 0.525, 11.0); put(scene, box(3.1, 0.05, 0.8), white, 8.0, 1.075, 11.0); block(6.5, 9.5, 10.6, 11.4, 0);
-  const cafe = put(scene, signGeo, signMat('カフェ'), 8.0, 2.2, 13.9); cafe.rotation.y = Math.PI;
-  // 2F
-  sofa(9.0, FH, -11, -Math.PI / 2, fabric, 1.8); sofa(9.0, FH, -8, -Math.PI / 2, fabric2, 1.8); table(7.8, FH, -9.5, 0.8, 1.0);
-  for (const sx of [-8.2, -6.35]) { shelf(sx, FH, 9.3, Math.PI, (sx < -7 ? 3 : 4), 2, false); shelf(sx, FH, 9.68, 0, (sx < -7 ? 0 : 1), 5, false); }
-  table(1.2, FH, 10, 4.6, 1.2, 0.72);
-  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) put(scene, box(0.42, 0.45, 0.42), fabric2, -0.6 + i * 1.2, FH + 0.225, 10 + s * 0.95);
-  sofa(9.0, FH, 10.5, -Math.PI / 2, fabric, 2.0); plant(9.0, FH, 8.2); plant(4.6, FH, 6.6);
-
-  // ===== 西の書庫: 路地のように入り組んだ書架 =====
-  shelfRun('x', -10.3, -13.9, 13.9, 0, -Math.PI / 2, 0, 'mid', widen(DOORS.hallW), 2);
-  // 背中合わせの書架の列 [中心x, 最初のk, 最後のk, 抜け道にするk]
-  // 3000冊に合わせて路地の書架は1本だけ残し、空いた所は読書ラウンジに
-  [[-13.4, 0, 13, [3, 7, 10]]].forEach(([xc, k0, k1, gaps], j) => {
-    for (let k = k0; k <= k1; k++) if (!gaps.includes(k)) pairX(xc, -13 + k * 1.85, j + Math.floor(k / 4), k + j);
-  });
-  // 路地をふさぐ横向きの書架（行き止まりや回り道ができる）
-  // 路地の名前の看板
-  sign('しおり小路', -11.9, 3.3, 12.2, 0, 1.1, true); sign('読書ラウンジ', -19.0, 3.3, 12.2, 0, 1.1, true);
-  // 読書ラウンジ（もと路地のあった所）
-  [[-18.6, -9.5], [-18.6, -1.5], [-18.6, 6.5]].forEach(([x, z], k) => { rug(x, z, 4.6, 3.4, ['#b8603a', '#3d5a3a', '#2f4a6b'][k]); sofa(x - 1.6, 0, z, Math.PI / 2, k % 2 ? fabric2 : fabric, 2.0); sofa(x + 1.6, 0, z, -Math.PI / 2, k % 2 ? fabric : fabric2, 2.0); table(x, 0, z, 1.0, 1.4); floorLamp(x - 1.6, 0, z + 1.5); });
-  [[-16.0, -12.6], [-21.3, -5.5], [-16.0, 2.5], [-21.3, 10.5], [-16.0, 10.8], [-21.3, -12.6]].forEach(([x, z]) => plant(x, 0, z, 1.1));
-  plant(-18.6, 0, -5.5, 1.4); plant(-18.6, 0, 2.5, 1.4);
-  // 回廊の下: 中くらいの書架と読書コーナー
-  shelfRun('x', -25.75, -13.9, 2.8, 0, Math.PI / 2, 3, 'mid', [], 1);
-  sofa(-25.0, 0, -6.6, Math.PI / 2, fabric, 1.8); table(-24.05, 0, -6.6, 0.6, 0.9); floorLamp(-25.0, 0, -8.1); plant(-24.6, 0, 2.3, 0.9);
-  // 2階回廊: 窓と書架が交互に並ぶ
-  for (let i = 0; i < 9; i++) if (i % 3 !== 1 && i < 8) shelf(-25.75, FH, -13.85 + 0.1 + 1.85 * (i + 0.5), Math.PI / 2, 2 + Math.floor(i / 3), i, true);
-  sofa(-23.6, FH, -13.3, 0, fabric2, 1.6); plant(-22.6, FH, -6.2); plant(-22.6, FH, -12.4, 0.8);
-  sign('書庫の2階回廊', -22.05, FH + 1.35, 2.2, Math.PI / 2, 0.9, true);
-
-  // ===== 北の小部屋めぐり =====
-  const R = {A0: [-X, -3.33, -22, -Z], A1: [-3.33, 3.33, -22, -Z], A2: [3.33, X, -22, -Z], B0: [-X, -3.33, -30, -22], B1: [-3.33, 3.33, -30, -22], B2: [3.33, X, -30, -22]};
-  [['A0', 0xf3e2c8], ['A1', 0xffffff], ['A2', 0xe9dcc6], ['B0', 0xf8f0e4], ['B1', 0xf0dcc0], ['B2', 0x5d6d92]].forEach(([k, c]) => floorPlane(...R[k], 0, c));
-  // 入口の小部屋: 平台
-  roomShelves(...R.A1, 1, true, {S: [DOORS.hallN[0]], W: [DOORS.nA], E: [DOORS.nC]}, 'NWE');
-  displayTable('小部屋めぐり入口の平台', 0, 0, -18.2, 2.4, 1.2, [[1, 1], [2, 2], [3, 2], [4, 1], [0, 4], [1, 5]]); rug(0, -18.2, 4.2, 3.0, '#b8603a');
-  // 閲覧室: 長机と緑のランプ
-  roomShelves(...R.A2, 2, true, {S: [DOORS.hallN[1]], W: [DOORS.nC]}, 'N');
-  table(6.7, 0, -18.6, 3.6, 1.1, 0.74);
-  const lampG = new THREE.MeshBasicMaterial({color: 0x6fa27a});
-  for (const x of [5.6, 7.8]) { put(scene, box(0.04, 0.3, 0.04), dark, x, 0.94, -18.6); put(scene, new THREE.CylinderGeometry(0.06, 0.16, 0.12, 12), lampG, x, 1.12, -18.6); }
-  for (const x of [5.4, 6.7, 8.0]) for (const s of [-1, 1]) put(scene, box(0.42, 0.45, 0.42), fabric2, x, 0.225, -18.6 + s * 0.85);
-  // 読書の小部屋: ひとりがけと島の書架
-  roomShelves(...R.A0, 3, true, {N: [DOORS.nE], E: [DOORS.nA]}, 'NW');
-  shelf(-6.7, 0, -17.6, 0, 4, 1, false); shelf(-6.7, 0, -17.98, Math.PI, 0, 2, false);
-  sofa(-8.6, 0, -20.3, Math.PI / 4, fabric, 1.0); floorLamp(-9.3, 0, -21.2);
-  // 窓辺の小部屋: 窓のベンチとはしご
-  roomShelves(...R.B0, 4, true, {S: [DOORS.nE], E: [DOORS.nB]}, 'W');
-  sofa(-6.7, 0, -29.25, 0, fabric2, 2.2); plant(-9.2, 0, -29.2); plant(-4.2, 0, -29.2);
-  const lad = new THREE.Group(); [-0.22, 0.22].forEach(dx => put(lad, box(0.05, 3.4, 0.05), oakD, dx, 1.7, 0)); for (let i = 0; i < 9; i++) put(lad, box(0.44, 0.04, 0.04), oakD, 0, 0.3 + i * 0.36, 0); lad.position.set(-8.9, 0, -25.0); lad.rotation.set(-0.18, Math.PI / 2, 0, 'YXZ'); scene.add(lad); block(-9.5, -8.7, -25.3, -24.7, 0);
-  // 奥へ続く小部屋
-  roomShelves(...R.B1, 0, true, {W: [DOORS.nB], E: [DOORS.nD]}, 'N');
-  displayTable('奥の小部屋の平台', 0, 0, -26, 2.2, 1.1, [[2, 3], [0, 2], [4, 4], [1, 6], [3, 3], [2, 5]]); rug(0, -26, 3.6, 2.6, '#3d5a3a');
-  // 星の小部屋（いちばん奥）
-  const navy = M(0x34406a);
-  liner(...R.B2, NW, navy, {W: [DOORS.nD]});
-  roomShelves(...R.B2, 1, false, {W: [DOORS.nD]}, 'N');
-  const stars = canvas(1024, 1024, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, 50, w / 2, h / 2, w * 0.7); gr.addColorStop(0, '#26355e'); gr.addColorStop(1, '#0f1730'); g.fillStyle = gr; g.fillRect(0, 0, w, h); let sd = 3; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 520; i++) { const s = r() < 0.08 ? 3.2 : 1 + r() * 1.4; g.fillStyle = `rgba(255,${235 + r() * 20 | 0},${200 + r() * 55 | 0},${0.5 + r() * 0.5})`; g.beginPath(); g.arc(r() * w, r() * h, s, 0, 7); g.fill(); } g.strokeStyle = 'rgba(255,240,210,.35)'; g.lineWidth = 2; g.beginPath(); [[260, 300], [340, 250], [430, 290], [520, 230], [600, 300], [560, 380]].forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); });
-  ceilPlane(3.4, X - 0.05, -29.95, -22.05, NW - 0.02, new THREE.MeshBasicMaterial({map: tex(stars)}));
-  put(scene, new THREE.SphereGeometry(0.42, 24, 16), new THREE.MeshBasicMaterial({color: 0xfff1c8}), 6.9, 3.3, -26.2);
-  put(scene, new THREE.CylinderGeometry(0.006, 0.006, NW - 3.72), dark, 6.9, (NW + 3.72) / 2, -26.2);
-  rug(6.8, -26, 3.6, 3.6, '#e9dcc0', true);
-  [[5.6, -27.2, 0xb8603a], [8.0, -27.0, 0xe8b85a], [6.0, -24.6, 0x8aa0a8], [8.1, -24.9, 0x7a2e2a]].forEach(([x, z, c]) => { const b = put(scene, new THREE.SphereGeometry(0.42, 16, 12), M(c), x, 0.24, z); b.scale.set(1, 0.6, 1); block(x - 0.38, x + 0.38, z - 0.38, z + 0.38, 0); });
-
-  // ===== 隠し書斎（本棚の扉の奥） =====
-  roomShelves(-22, -12, -21, -Z, 0, 'mid', {S: [[-19.1, -15.6]]});
-  rug(-17, -17.8, 5.2, 4.0, '#7a2e2a');
-  table(-14.6, 0, -19.4, 1.5, 0.8, 0.75); sofa(-14.6, 0, -17.9, Math.PI, fabric2, 1.0);
-  displayTable('隠し書斎の平台', -17.6, 0, -17.6, 1.8, 0.9, [[3, 0], [2, 4], [4, 2], [0, 7]]);
-  floorLamp(-13.2, 0, -15.3); floorLamp(-20.9, 0, -20.0);
-  put(scene, new THREE.SphereGeometry(0.28, 20, 14), M(0x5a8aa8), -20.8, 1.1, -15.6); put(scene, new THREE.CylinderGeometry(0.03, 0.12, 0.85, 10), oakD, -20.8, 0.42, -15.6); block(-21.1, -20.5, -15.9, -15.3, 0);
-  sign('店主の書斎', -17, 2.95, -14.15, Math.PI, 1);
-
+  // ===== 壁の書架（5段・背の高い棚） =====
+  for (let i = 0; i < 7; i++) shelf(-X + 0.22, 0, -8.5 + 0.925 + i * 1.85, Math.PI / 2, Math.floor(i / 2), i, true);   // 西
+  for (let i = 0; i < 7; i++) shelf(-6.475 + 0.925 + i * 1.85, 0, -Z + 0.22, 0, Math.floor(i / 2) + 1, i + 3, true);   // 北
+  for (let i = 0; i < 6; i++) shelf(X - 0.22, 0, -8.5 + 0.925 + i * 1.85, -Math.PI / 2, Math.floor(i / 2) + 2, i + 5, true); // 東（南はカウンター）
+  // ===== 島の書架（3段・背中合わせ。店の奥を見通せる高さ） =====
+  [-3.3, 0, 3.3].forEach((xc, j) => [-6.075, -4.225, -2.375].forEach((z, k) => {
+    shelf(xc + 0.19, 0, z, Math.PI / 2, j + k, j * 3 + k, 'mid');
+    shelf(xc - 0.19, 0, z, -Math.PI / 2, j + k + 2, j * 3 + k + 1, 'mid');
+  }));
+  // ===== 平積み（本・本・CD）。②はセール（js/sale.js）、③はCD（js/cds.js）が置く =====
+  const H = PLACES.hiraoki;
+  displayTable('おすすめの平台', H.x, 0, H.z, H.w, H.d, [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [0, 1], [1, 1], [2, 1]]);
+  rug(0, 1.6, 11.2, 3.0, '#6a1f22');
+  pendant(0, 2.65, 1.6, CEIL, 1.1); // セールとCDの平台には看板を下げるので、ランプは真ん中だけ
+  // ===== ボックス席（南西の窓ぎわ） =====
+  [[-6.3, -4.6], [-3.95, -2.25]].forEach(([a, b]) => { bench(a, 7.95, Math.PI / 2); bench(b, 7.95, -Math.PI / 2); cafeTable((a + b) / 2, 7.95, 0.7, 0.9); pendant((a + b) / 2, 2.1, 7.95); });
+  plant(-6.4, 0, 5.4, 0.8);
+  // ===== 喫茶カウンター（南東） =====
+  put(scene, box(0.6, 1.02, 4.8), oakD, 4.6, 0.51, 5.8); put(scene, box(0.78, 0.06, 4.9), oak, 4.55, 1.05, 5.8);
+  put(scene, box(0.03, 0.03, 4.8), brass, 4.18, 0.2, 5.8); // 足かけの真鍮のバー
+  block(4.2, 4.95, 3.4, 8.2);
+  for (const z of [4.2, 5.1, 6.0, 6.9, 7.8]) stool(3.9, z);
+  siphon(4.6, 1.08, 5.0); siphon(4.6, 1.08, 5.6); siphon(4.6, 1.08, 6.2);
+  [4.4, 5.8, 7.2].forEach(z => pendant(4.6, 2.2, z, CEIL, 0.8));
+  // うしろの飾り棚（カップと瓶）
+  put(scene, box(0.45, 0.95, 5.4), oakD, X - 0.25, 0.475, 5.85); put(scene, box(0.5, 0.04, 5.5), oak, X - 0.26, 0.97, 5.85); block(X - 0.5, X, 3.1, 8.6);
+  for (const y of [1.45, 1.9]) put(scene, box(0.3, 0.03, 5.4), oak, X - 0.17, y, 5.85);
+  const cup = new THREE.CylinderGeometry(0.04, 0.03, 0.07, 10), btl = new THREE.CylinderGeometry(0.035, 0.035, 0.24, 10), bm = [M(0x3a5a2a), M(0x6a2a1a), M(0x8a6a2a)];
+  for (let i = 0; i < 22; i++) { const z = 3.4 + i * 0.24; put(scene, cup, white, X - 0.17, 1.5, z); if (i % 2) put(scene, btl, bm[i % 3], X - 0.17, 2.04, z); }
+  sign('珈琲と本', X - 0.04, 2.55, 5.85, -Math.PI / 2, 1.1);
+  // ===== 入口のまわり =====
   allocateShelves(); // 看板や段の位置はまとめて描画する前に決める
   mergeStatic();
 }
@@ -626,13 +441,19 @@ function mergeStatic() {
     const m = new THREE.Mesh(mergeGeos(list), mat);
     m.userData.segs = list[0].userData.segs; m.userData.rowMats = list.map(r => r.matrixWorld.clone()); // 1段=三角形2枚
     scene.add(m); rows.push(m); list.forEach(r => r.parent.remove(r));
+    const rec = BROWS.find(r => r.mat === mat); if (rec) rec.draw = m; // 裏を向いている段は描かないために覚えておく
   }
+  // 壁も材質ごとにまとめる（窓は景色の絵がそれぞれ違うのでそのまま）
+  const occ = new Map(), keepOcc = [];
+  for (const o of occluders) { if (o.material.map) { keepOcc.push(o); continue; } if (!occ.has(o.material)) occ.set(o.material, []); occ.get(o.material).push(o); }
+  occluders.length = 0; keepOcc.forEach(o => occluders.push(o));
+  for (const [mat, list] of occ) { const m = new THREE.Mesh(mergeGeos(list), mat); scene.add(m); occluders.push(m); list.forEach(o => o.parent.remove(o)); }
 }
 
 // ---- 追加機能: 検索端末・ランキング・ガチャ・NPC ----
 const ALL = GN.flatMap((g, gi) => GENRES[g].map((b, bi) => mkBook(b, g, PAL[(gi * 5 + bi * 3) % PAL.length])));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-const byTitle = t => ALL.find(b => b.t === t) || ((window.KOMOREBI || {}).extraItems || []).find(b => b.t === t); // extraItems: 3FのCDなど、本以外の商品
+const byTitle = t => ALL.find(b => b.t === t) || ((window.KOMOREBI || {}).extraItems || []).find(b => b.t === t); // extraItems: CDなど、本以外の商品
 // ランキングは手入力のサンプル。本番では自サイトのクリック数などから作る想定
 const RANKING = (window.SHOP_RANKING || []).map((r, i) => {
   if (typeof r === 'string') return byTitle(r);
@@ -677,7 +498,7 @@ function drawRank() {
   } else {
     label(g, '店内のお楽しみ', 48, 62, 50, '#f6eedc', 'left', 700, '"Shippori Mincho",serif');
     g.fillStyle = '#d8b46a'; g.fillRect(48, 104, w - 96, 2);
-    [['運命の一冊ガチャ', '1F入口の右。今日のあなたに合う一冊を引けます'], ['本の検索端末', '入口の両側と2F。店にない本もネット書店で探せます'], ['書店員に話しかける', '今日のおすすめを教えてくれます']].forEach(([a, b], i) => { label(g, a, 60, 180 + i * 130, 44, '#e8b85a', 'left', 700, '"Shippori Mincho",serif'); label(g, b, 62, 228 + i * 130, 26, '#d8cdb8', 'left', 400); });
+    [['運命の一冊ガチャ', '入口の右。今日のあなたに合う一冊を引けます'], ['本の検索端末', '入口の左。店にない本もネット書店で探せます'], ['書店員に話しかける', '今日のおすすめを教えてくれます']].forEach(([a, b], i) => { label(g, a, 60, 180 + i * 130, 44, '#e8b85a', 'left', 700, '"Shippori Mincho",serif'); label(g, b, 62, 228 + i * 130, 26, '#d8cdb8', 'left', 400); });
   }
   rankT.needsUpdate = true;
 }
@@ -686,7 +507,7 @@ function rankScreen(x, y, z, rot, w, hgt, hang) {
   put(g, box(w + 0.12, hgt + 0.12, 0.08), dark, 0, 0, -0.03);
   put(g, new THREE.PlaneGeometry(w, hgt), rankM, 0, 0, 0.015);
   if (hang) [-1, 1].forEach(s => put(g, new THREE.CylinderGeometry(0.01, 0.01, hang), dark, s * w * 0.4, hgt / 2 + hang / 2, -0.03));
-  else { const yl = y - (y > F3 ? F3 : y > FH ? FH : 0); put(g, box(0.1, yl - hgt / 2, 0.1), dark, 0, -yl / 2 - hgt / 4, -0.03); block(x - 0.35, x + 0.35, z - 0.35, z + 0.35, lvOf(y - 1.5)); }
+  else { const yl = y; put(g, box(0.1, yl - hgt / 2, 0.1), dark, 0, -yl / 2 - hgt / 4, -0.03); block(x - 0.35, x + 0.35, z - 0.35, z + 0.35, lvOf(y - 1.5)); }
   g.position.set(x, y, z); g.rotation.y = rot; scene.add(g); prop(g, openRanking);
 }
 
@@ -766,7 +587,7 @@ function renderSearch(raw) {
   const hits = ALL.filter(b => b.t.includes(q) || b.a.includes(q));
   const ext = hits.length ? '店にない版や関連書籍も見つかります' : 'この本は店頭にありません。ネット書店で探せます';
   const amz = `<li><span class="tt"><b>「${esc(q)}」をネット書店で探す</b><span>${ext}</span></span><span class="acts">${RAKUTEN ? `<a class="sbtn dark" href="${esc(rakutenSearch(q))}" target="_blank" rel="noopener sponsored">楽天ブックス</a>` : ''}<a class="sbtn${RAKUTEN ? '' : ' dark'}" href="${esc(kindleSearch(q))}" target="_blank" rel="noopener sponsored">AmazonでKindle</a></span></li>`;
-  r.innerHTML = hits.slice(0, 20).map(b => bookRow(b, `・1F ${esc(b.genre)}の棚`).replace('<span class="acts">', `<span class="acts"><button class="sbtn" data-go="${esc(b.genre)}">棚へ行く</button>`.repeat(spots[b.genre] ? 1 : 0))).join('') + amz;
+  r.innerHTML = hits.slice(0, 20).map(b => bookRow(b, `・${esc(b.genre)}の棚`).replace('<span class="acts">', `<span class="acts"><button class="sbtn" data-go="${esc(b.genre)}">棚へ行く</button>`.repeat(spots[b.genre] ? 1 : 0))).join('') + amz;
 }
 function openRanking() { openModal(`<h3>${RANK_TITLE}</h3><p class="lead">${esc(RANK_LEAD)}</p><ul class="res">${RANKING.map((b, i) => bookRow(b, '', i + 1)).join('')}</ul><p class="disc">${esc(DISC)}</p>`); }
 const FORTUNE = [['大吉', '思いきって、分厚い一冊に手を伸ばす日。'], ['中吉', '昔読んだ本を、もう一度ひらくと良い日。'], ['小吉', '短い話をひとつ、寝る前に。'], ['吉', '帯の言葉に、ヒントがあります。'], ['末吉', '気になった本は、リストに入れておくと吉。']];
@@ -793,113 +614,14 @@ function openWishlist() {
 }
 
 function features() {
-  kiosk(2.3, 0, 8.4, 0); kiosk(-2.0, FH, 7.4, 0);
-  rankScreen(1.8, 3.4, -6.12, 0, 2.6, 1.46, 0.07);
-  rankScreen(9.35, FH + 1.6, -6.3, -Math.PI / 2, 1.3, 0.73, 0);
-  rankScreen(-2.3, 1.75, 8.6, 0, 1.3, 0.73, 0);
-  gachaMachine(4.6, 0, 12.6, Math.PI);
+  kiosk(-2.2, 0, 4.3, 0.35);
+  rankScreen(4.6, 1.75, 2.9, -Math.PI / 2, 1.3, 0.73, 0); // カウンターの北の端に立てる
+  gachaMachine(2.75, 0, 8.25, -2.02);
   drawRank();
-  person({name: '書店員', staff: true, recommend: true, shirt: 0xf2ece0, pants: 0x3a3430, hair: 0x2a1e16, x: -8.3, y: 0, z: 0, path: [[-8.3, 0], [-8.3, -6], [-5.4, -6], [-5.4, 0]], speed: 0.6});
-  person({name: '書店員', staff: true, recommend: true, shirt: 0xdfe6ea, pants: 0x2f3a44, hair: 0x4a3020, x: -8.3, y: FH, z: -9, path: [[-8.3, -9], [-8.3, 4], [-5.0, 4], [-5.0, -9]], speed: 0.55});
-  person({name: 'カフェスタッフ', staff: true, shirt: 0xf6f2ea, pants: 0x2a2a2a, hair: 0x1e1612, x: 8.0, y: 0, z: 11.9, ry: Math.PI, lines: ['いらっしゃいませ。本を選んだら、ひと休みしていってくださいね。', '今日のおすすめはほうじ茶ラテです。本は持ち込みOKですよ。']});
-  person({name: '買い物客', shirt: 0x8aa0a8, pants: 0x3a3a46, hair: 0x2a1e16, bag: true, x: -8.4, y: 0, z: -11, path: [[-8.4, -11], [-8.4, 8], [-5.2, 8], [-5.2, -12.3], [3.0, -12.3], [3.0, 6.8], [-2, 7.2]], lines: ['昔読んだ本に、また会える気がしてね。', '入口の検索端末、店にない本も探せるらしいよ。', '入口のガチャ、もう回しました？']});
-  person({name: '買い物客', shirt: 0xb8603a, pants: 0x2f3a44, hair: 0x5a3a22, x: -5, y: FH, z: 7.3, path: [[-8.4, -11.5], [-8.4, 7.3], [-5, 7.3], [-5, -7], [4.8, -7], [4.8, -12.5], [-8.4, -12.5]], speed: 0.7, lines: ['春と修羅、装丁がすごく好きなんです。', '2階の窓際のソファ、穴場ですよ。', 'ランキングの1位、やっぱり気になりますね。']});
-  person({name: '買い物客', shirt: 0xe9dcc0, pants: 0x5a4a3a, hair: 0x1e1612, bag: true, x: -3, y: 0, z: 10, path: [[-3, 11.8], [3, 12.3], [5, 7.6], [-1, 7.6]], speed: 0.7, lines: ['子どもに読ませるなら、童話の棚がいいですよ。', 'このお店、窓からの光が気持ちいいですね。', '吹き抜けの木、本物みたいでしょう？']});
-  person({name: '買い物客', shirt: 0x3d5a3a, pants: 0x2a2a2a, hair: 0x2a1e16, x: 1.2, y: 0, z: -4.6, ry: -0.6, lines: ['（読書に夢中のようだ）', 'この椅子、座り心地がいいんです。']});
-  explore();
-}
-
-// ---- 探検: 隠し要素と「発見」 ----
-const FINDS = [
-  {id: 'gallery', name: '書庫の2階回廊', hint: '西の書庫の奥の階段か、ホール2階の橋から', text: '路地の書庫を上から見渡せる回廊です。窓の光で読むのにぴったり。'},
-  {id: 'secret', name: '隠し書斎', hint: '書庫の「ねこ町通り」の突き当たり。一冊だけ飛び出した本', text: '本棚が扉になっていて、奥に店主の書斎がありました。'},
-  {id: 'lost', name: '迷子の本', hint: '回廊の下の読書コーナーから、書架のすき間へ', text: '行き止まりで光っていた一冊。今日はこの本があなたを待っていました。'},
-  {id: 'stars', name: '星の小部屋', hint: '北の小部屋を、扉をくぐっていちばん奥まで', text: '天井いっぱいの星。夜みたいに静かな部屋です。'},
-];
-let found = []; try { found = (JSON.parse(localStorage.getItem('komorebi-found')) || []).filter(id => FINDS.some(f => f.id === id)); } catch (e) {}
-const findBtn = document.createElement('button'); findBtn.className = 'hbtn';
-const syncFind = () => { findBtn.textContent = `発見 ${found.length}/${FINDS.length}`; };
-let noteTimer = 0;
-function note(title, text, btns = []) {
-  closeTalk(); $('tname').textContent = title; $('ttext').textContent = text; const row = $('trow'); row.innerHTML = '';
-  [...btns, ['とじる', () => $('talk').classList.remove('open')]].forEach(([t, fn], i) => { const b = document.createElement('button'); b.className = 'sbtn' + (i === 0 && btns.length ? ' dark' : ''); b.textContent = t; b.addEventListener('click', fn); row.appendChild(b); });
-  $('talk').classList.add('open'); clearTimeout(noteTimer); noteTimer = setTimeout(() => $('talk').classList.remove('open'), 9000);
-}
-function discover(id, btns) {
-  if (found.includes(id)) return;
-  found.push(id); try { localStorage.setItem('komorebi-found', JSON.stringify(found)); } catch (e) {} syncFind();
-  const f = FINDS.find(f => f.id === id);
-  note(`発見！ ${found.length}/${FINDS.length}`, `「${f.name}」${f.text}${found.length === FINDS.length ? ' これで店内の仕掛けはぜんぶです。' : ''}`, btns);
-}
-// 店内案内図（見つけた場所だけ描かれる）
-function mapCanvas() {
-  const S = 20, ox = x => 40 + (x + 26) * S, oy = z => 90 + (z + 30) * S;
-  return canvas(800, 1010, (g, w, h) => {
-    g.fillStyle = '#fbf7f0'; g.fillRect(0, 0, w, h);
-    label(g, '店内案内図', 40, 48, 40, '#2b2118', 'left', 700, '"Shippori Mincho",serif'); label(g, `発見 ${found.length}/${FINDS.length}`, w - 40, 52, 26, '#9a3a2a', 'right');
-    const area = (x0, x1, z0, z1, fill, t, sub) => { g.fillStyle = fill; g.fillRect(ox(x0), oy(z0), (x1 - x0) * S, (z1 - z0) * S); g.strokeStyle = '#b89a74'; g.lineWidth = 3; g.strokeRect(ox(x0), oy(z0), (x1 - x0) * S, (z1 - z0) * S); if (t) label(g, t, ox((x0 + x1) / 2), oy((z0 + z1) / 2) - (sub ? 14 : 0), 26, '#2b2118', 'center', 700); if (sub) label(g, sub, ox((x0 + x1) / 2), oy((z0 + z1) / 2) + 20, 18, '#6e5c48', 'center', 400); };
-    area(-X, X, -Z, Z, '#f3e3c8', '', ''); area(-4, 4, -6, 6, '#e6efe0', 'メインホール', '吹き抜け・大木'); label(g, 'カフェ', ox(8), oy(12.3), 20, '#6e5c48', 'center', 700); label(g, '階段', ox(6.8), oy(1.5), 18, '#6e5c48', 'center', 400);
-    area(-26, -X, -Z, Z, '#ecdcc0', '', ''); g.fillStyle = 'rgba(150,110,70,.35)'; for (const xc of [-12.9, -15.9, -18.9, -21.6]) g.fillRect(ox(xc) - 4, oy(-13), 8, (xc < -21 ? 17 : 26) * S);
-    g.fillStyle = 'rgba(251,247,240,.85)'; g.fillRect(ox(-24.5), oy(-1.2) - 26, 270, 76); label(g, '路地の書庫', ox(-18), oy(-1.2), 26, '#2b2118', 'center', 700); label(g, '書架の路地・2階に回廊', ox(-18), oy(-1.2) + 32, 18, '#6e5c48', 'center', 400);
-    [['A0', '読書の部屋'], ['A1', '入口の部屋'], ['A2', '閲覧室'], ['B0', '窓辺の部屋'], ['B1', '奥の部屋'], ['B2', found.includes('stars') ? '星の小部屋' : '？']].forEach(([k, t], i) => { const x0 = -X + (i % 3) * 6.67, z0 = i < 3 ? -22 : -30; area(x0, x0 + 6.67, z0, z0 + 8, k === 'B2' && found.includes('stars') ? '#cfd6ea' : '#f6eddc', t, ''); });
-    label(g, '小部屋めぐり', ox(0), oy(-30) - 18, 22, '#6e5c48', 'center', 700);
-    if (found.includes('secret')) area(-22, -12, -21, -Z, '#d9e3d0', '隠し書斎', '');
-    g.fillStyle = '#9a3a2a'; g.beginPath(); g.arc(ox(0), oy(12.6), 10, 0, 7); g.fill(); label(g, 'いまここ（入口）', ox(0) + 18, oy(12.6) + 1, 18, '#9a3a2a', 'left', 700);
-  });
-}
-function openFinds() {
-  openModal(`<h3>店内の発見</h3><p class="lead">広い店内のどこかに、ちょっとした仕掛けがあります。</p><img src="${mapCanvas().toDataURL()}" alt="店内案内図" style="width:100%;border-radius:10px;border:1px solid var(--line)"><ul class="res">${FINDS.map(f => found.includes(f.id) ? `<li><span class="tt"><b>${esc(f.name)}</b><span>${esc(f.text)}</span></span></li>` : `<li><span class="tt"><b>？？？</b><span>ヒント: ${esc(f.hint)}</span></span></li>`).join('')}</ul>`);
-}
-function guideBoard(x, z, rot) {
-  const g = new THREE.Group(), c = mapCanvas(), t = tex(c);
-  put(g, box(1.02, 1.3, 0.05), oakD, 0, 1.15, -0.03); put(g, new THREE.PlaneGeometry(0.96, 1.21), new THREE.MeshBasicMaterial({map: t}), 0, 1.15, 0.0); put(g, box(0.08, 0.6, 0.08), oakD, 0, 0.3, -0.03); put(g, box(0.5, 0.04, 0.4), oakD, 0, 0.02, -0.03);
-  g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); prop(g, openFinds); block(x - 0.35, x + 0.35, z - 0.3, z + 0.3, 0);
-  return () => { const n = mapCanvas(); c.getContext('2d').drawImage(n, 0, 0); t.needsUpdate = true; };
-}
-let door = null, refreshBoard = () => {};
-function secretDoor() {
-  const [a, b] = DOORS.secret, piv = new THREE.Group(); piv.position.set(a + 0.05, 0, -Z); scene.add(piv);
-  const g = shelf((a + b) / 2, 0, -Z + 0.24, 0, 2, 9, 'mid'); blocks.pop(); // 通れないようにするのは secretBlk
-  piv.attach(g);
-  put(g, box(0.05, 0.34, 0.3), M(0x9a3a2a), 0.42, 0.36 + 2 * 0.42 + 0.2, 0.2); // 一冊だけ飛び出した本
-  door = {piv, t: 0, open: false};
-  prop(g, () => {
-    if (door.open) return; door.open = true;
-    const i = blocks.indexOf(secretBlk); if (i >= 0) blocks.splice(i, 1);
-    block(a, a + 0.48, -Z - 1.9, -Z, 0); // 開いた扉
-    g.traverse(m => { if (m.isMesh) { delete m.userData.action; const k = props.indexOf(m); if (k >= 0) props.splice(k, 1); } });
-    discover('secret');
-  });
-}
-function lectern(x, z, rot) {
-  const g = new THREE.Group(), glow = new THREE.MeshBasicMaterial({color: 0xfff4d6});
-  put(g, box(0.36, 0.95, 0.3), oakD, 0, 0.475, 0);
-  const top = put(g, box(0.62, 0.04, 0.46), oak, 0, 1.0, 0.02); top.rotation.x = 0.35;
-  [-1, 1].forEach(s => { const p = put(g, new THREE.PlaneGeometry(0.25, 0.34), glow, s * 0.135, 1.03, 0.03); p.rotation.x = 0.35 - Math.PI / 2; p.rotation.order = 'XYZ'; });
-  const halo = put(g, new THREE.SphereGeometry(0.34, 16, 12), new THREE.MeshBasicMaterial({color: 0xffe9b0, transparent: true, opacity: 0.22, depthWrite: false}), 0, 1.12, 0.02);
-  g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); block(x - 0.35, x + 0.35, z - 0.3, z + 0.3, 0);
-  prop(g, () => { const bk = ALL[Math.floor(Math.random() * ALL.length)]; openPanel(bk); discover('lost'); });
-  return halo;
-}
-let halo = null;
-function explore() {
-  document.querySelector('.hud-r').prepend(findBtn); findBtn.addEventListener('click', openFinds); syncFind();
-  secretDoor();
-  halo = lectern(-20.25, -13.45, 0);
-  refreshBoard = guideBoard(-3.6, 11.0, 0.6);
-  person({name: '古書店主', staff: true, shirt: 0x7a5a3a, pants: 0x3a3430, hair: 0x9a9a9a, x: -11.5, y: 0, z: -12, path: [[-11.5, -12.8], [-11.5, 12.6]], speed: 0.5, lines: ['路地は少し入り組んでいます。迷ったら2階の橋から見下ろすと、全体が見えますよ。', '「ねこ町通り」の突き当たりの本棚、一冊だけ飛び出している本があるんです。…押してみました？', '回廊の下の読書コーナー、書架のすき間の奥で本が光っているのを見た、という人がいましてね。']});
-  person({name: '買い物客', shirt: 0xc9b48a, pants: 0x2f3a44, hair: 0x2a1e16, x: -23.8, y: FH, z: -10, path: [[-23.8, -12.2], [-23.8, 2.2]], speed: 0.5, lines: ['ここから見下ろすと、路地が迷路みたいでしょう。', '窓の光で読むのが好きで、いつもこの回廊に来るんです。']});
-  person({name: '買い物客', shirt: 0x2f4a6b, pants: 0x5a4a3a, hair: 0x5a3a22, x: -15.8, y: FH, z: 0.62, ry: 0, lines: ['橋の上からだと、書庫の路地がよく見えますよ。', '下の看板、路地ごとに名前がついているんですって。']});
-  person({name: '書店員', staff: true, recommend: true, shirt: 0xe9dcc0, pants: 0x3a3430, hair: 0x1e1612, x: 1.6, y: 0, z: -15.6, ry: Math.PI});
-  person({name: '買い物客', shirt: 0x8aa0a8, pants: 0x2a2a2a, hair: 0x2a1e16, x: -1.2, y: 0, z: -27.9, ry: 0.5, lines: ['この先の部屋、天井が星空なんですよ。', '小部屋をめぐっていると、迷路みたいで楽しいですね。']});
-}
-function updateExplore(dt, now) {
-  const p = cam.position;
-  if (gy > 2.2 && p.x < -22.3) discover('gallery');
-  if (gy < 1 && p.x > 3.8 && p.z < -22.4) discover('stars');
-  if (door && door.open && door.t < 1) { door.t = Math.min(1, door.t + dt / 1.4); door.piv.rotation.y = (1 - Math.cos(door.t * Math.PI)) / 2 * Math.PI / 2; }
-  if (halo) halo.material.opacity = 0.16 + Math.sin(now / 500) * 0.08;
-  if (found.length !== refreshBoard.n) { refreshBoard.n = found.length; refreshBoard(); }
+  person({name: '店主', staff: true, recommend: true, shirt: 0xf2ece0, pants: 0x2a1e16, hair: 0x6a6a6a, x: 5.75, y: 0, z: 5.6, ry: -Math.PI / 2, lines: []});
+  person({name: '書店員', staff: true, recommend: true, shirt: 0xe9dcc0, pants: 0x3a3430, hair: 0x2a1e16, x: -5.0, y: 0, z: -7.8, path: [[-5.0, -7.8], [5.0, -7.8], [5.0, -0.2], [-5.0, -0.2]], speed: 0.5});
+  person({name: '買い物客', shirt: 0x8aa0a8, pants: 0x3a3a46, hair: 0x2a1e16, bag: true, x: -1.65, y: 0, z: -6.4, path: [[-1.65, -6.4], [-1.65, -0.4], [1.65, -0.4], [1.65, -6.4]], speed: 0.55, lines: ['小さい店だけど、棚をじっくり見ると発見があるんです。', '気になる本は、ホイールやピンチで寄ると表紙までよく見えますよ。', '入口のガチャ、もう回しました？']});
+  person({name: '買い物客', shirt: 0x3d5a3a, pants: 0x2a2a2a, hair: 0x5a3a22, x: 3.35, y: 0, z: 5.1, ry: Math.PI / 2, lines: ['（コーヒーの香りを楽しんでいるようだ）', 'ここのナポリタンが好きで、本を買うついでに寄るんです。']});
 }
 
 // ---- 操作 ----
@@ -915,10 +637,11 @@ function releaseAll() {
   clearKeys();
   if (moveStick) { moveStick = null; stick.style.display = 'none'; knob.style.transform = ''; }
   if (drag) { drag = null; cv.style.cursor = ''; }
+  pinch = null; tpos.clear(); pinchRest.clear();
 }
 addEventListener('blur', releaseAll); addEventListener('pagehide', releaseAll); addEventListener('contextmenu', clearKeys);
 document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
-function pick(cx, cy, far = 7) {
+function pick(cx, cy, far = 7 * Math.min(2.5, zoom)) {
   ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, cam); ray.far = far;
   for (const h of ray.intersectObjects([...rows, ...feats, ...occluders, ...props])) {
     const o = h.object;
@@ -945,33 +668,37 @@ function showTip(b, x, y) { if (!b) { tip.style.display = 'none'; return; } tip.
 cv.addEventListener('pointerleave', () => showTip(null));
 const stick = document.getElementById('stick'), knob = stick.firstElementChild;
 cv.addEventListener('pointerdown', e => {
-  cv.setPointerCapture(e.pointerId);
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
   const p = {id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now()};
+  if (e.pointerType === 'touch') { tpos.set(e.pointerId, p); if (startPinch(p)) return; }
   if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.4 && !moveStick) { moveStick = {...p, dx: 0, dy: 0}; stick.style.display = 'block'; stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; }
   else drag = p;
 });
 cv.addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch') { const t = tpos.get(e.pointerId); if (t) { t.x = e.clientX; t.y = e.clientY; } if (pinch && (e.pointerId === pinch.a || e.pointerId === pinch.b)) { movePinch(); return; } if (pinchRest.has(e.pointerId)) return; }
   if (moveStick && e.pointerId === moveStick.id) { let dx = e.clientX - moveStick.sx, dy = e.clientY - moveStick.sy; const l = Math.hypot(dx, dy), m = 45; if (l > m) { dx *= m / l; dy *= m / l; } moveStick.dx = dx / m; moveStick.dy = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; return; }
-  if (drag && e.pointerId === drag.id) { yaw -= (e.clientX - drag.x) * 0.0045; pitch = Math.max(-1.3, Math.min(1.3, pitch - (e.clientY - drag.y) * 0.0045)); drag.x = e.clientX; drag.y = e.clientY; cv.style.cursor = 'grabbing'; }
-  else if (e.pointerType === 'mouse') { setHover(pick(e.clientX, e.clientY)); showTip(hovered && hovered.bk, e.clientX, e.clientY); }
+  if (drag && e.pointerId === drag.id) { const k = 0.0045 / zoom; yaw -= (e.clientX - drag.x) * k; pitch = Math.max(-1.3, Math.min(1.3, pitch - (e.clientY - drag.y) * k)); drag.x = e.clientX; drag.y = e.clientY; cv.style.cursor = 'grabbing'; }
+  else if (e.pointerType === 'mouse') { focusX = e.clientX; focusY = e.clientY; setHover(pick(e.clientX, e.clientY)); showTip(hovered && hovered.bk, e.clientX, e.clientY); }
 });
 // スマホでは指が太いので、ちょうどの場所に何もなければ、まわり（約12〜24px）も探す
 function pickNear(x, y, touch) { let p = pick(x, y); if (p || !touch) return p; for (const r of [12, 24]) for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; if ((p = pick(x + Math.cos(a) * r, y + Math.sin(a) * r))) return p; } return null; }
 function tapAt(e) { const p = pickNear(e.clientX, e.clientY, e.pointerType !== 'mouse'); if (p && p.action) { p.action(); return; } if (p) { setHover(p); openPanel(p.bk); } else if (panel.classList.contains('open')) closePanel(); }
 function up(e) {
+  tpos.delete(e.pointerId);
+  if (pinchRest.delete(e.pointerId)) return;
+  if (pinch && (e.pointerId === pinch.a || e.pointerId === pinch.b)) { pinchRest.add(e.pointerId === pinch.a ? pinch.b : pinch.a); pinch = null; return; } // 指を1本はなしても、残りの指では動かさない（急に見回さないように）
   if (moveStick && e.pointerId === moveStick.id) { const ms = moveStick; moveStick = null; stick.style.display = 'none'; knob.style.transform = ''; if (e.type === 'pointerup' && Math.hypot(ms.dx, ms.dy) < 0.15 && performance.now() - ms.t < 400) tapAt(e); return; }
   if (drag && e.pointerId === drag.id) { const tap = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8 && performance.now() - drag.t < 400; drag = null; cv.style.cursor = ''; if (tap && e.type === 'pointerup') tapAt(e); }
 }
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('lostpointercapture', up); // 指やマウスを取りこぼしたときも止める
-const COARSE = matchMedia('(pointer:coarse)').matches;
 if (COARSE) tip.style.font = '700 18px/1.4 "Zen Kaku Gothic New",sans-serif';
-if (COARSE) document.getElementById('hint').textContent = '左側をなぞって歩く ・ 右側をなぞって見回す ・ 本や人、端末をタップ';
+if (COARSE) document.getElementById('hint').textContent = '左側をなぞって歩く ・ 右側をなぞって見回す ・ ピンチで寄る ・ 本や人をタップ';
 // スマホ: 画面の真ん中の印を本に向けると、その本を光らせてタイトルを大きく出す（背の文字が小さくても読めるように）
 let aimAt = 0, aimBk = null;
 function aimCheck(now) {
   if (!COARSE || now - aimAt < 150) return; aimAt = now;
   const busy = drag || moveStick || panel.classList.contains('open') || $('modal').classList.contains('open');
-  const p = busy ? null : pick(innerWidth / 2, innerHeight / 2, 4), bk = p && p.bk || null;
+  const p = busy ? null : pick(innerWidth / 2, innerHeight / 2, 4 * Math.min(2.5, zoom)), bk = p && p.bk || null;
   if (bk === aimBk) return; aimBk = bk;
   if (!busy) setHover(bk ? p : null);
   if (!bk) { tip.style.display = 'none'; return; }
@@ -1007,24 +734,76 @@ $('mbody').addEventListener('click', e => {
   else if (t.dataset.rm) { WL = WL.filter(b => b.t !== t.dataset.rm); saveWL(); openWishlist(); }
   else if (t.dataset.gacha) openGacha();
 });
-function goShelf(g) { const s = spots[g]; if (!s) return; cam.position.set(s.x + Math.sin(s.rot) * 2.0, s.y + 1.6, s.z + Math.cos(s.rot) * 2.0); gy = s.y; yaw = s.rot; pitch = 0.05; closeModal(); }
-function go(lv) { if (lv === 2) { cam.position.set(9.0, F3 + 1.6, 8.6); gy = F3; yaw = Math.PI * 0.3; pitch = -0.05; } else if (lv) { cam.position.set(6.8, FH + 1.6, -4.5); gy = FH; yaw = Math.PI * 0.75; pitch = -0.15; } else { cam.position.set(0, 1.6, 12.3); gy = 0; yaw = 0; pitch = 0.08; } }
-$('f1').addEventListener('click', () => go(0)); $('f2').addEventListener('click', () => go(1)); if ($('f3')) $('f3').addEventListener('click', () => go(2));
+function goShelf(g) { const s = spots[g]; if (!s) return; cam.position.set(s.x + Math.sin(s.rot) * 2.0, s.y + 1.6, s.z + Math.cos(s.rot) * 2.0); gy = s.y; yaw = s.rot; pitch = 0.05; setZoom(1, null, null, true); closeModal(); }
+function go() { setZoom(1, null, null, true); cam.position.set(START[0], 1.6, START[1]); gy = 0; yaw = 0; pitch = 0.04; }
+if ($('home')) $('home').addEventListener('click', go);
 
-function hit(x, z, lv) { const r = 0.3, fy = lv * FH; return blocks.some(b => b[4] === lv && x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r) || npcs.some(n => Math.abs(n.g.position.y - fy) < 1 && Math.hypot(n.g.position.x - x, n.g.position.z - z) < 0.5); }
-function tryMove(nx, nz) { const g = groundAt(nx, nz, gy); if (g === null || Math.abs(g - gy) > 0.6 || hit(nx, nz, lvOf(gy))) return false; cam.position.x = nx; cam.position.z = nz; gy = g; return true; }
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.fov = w / h < 0.8 ? 58 : 66; // 縦長のスマホでは少し寄って、棚や本を大きく見せる
-  cam.updateProjectionMatrix(); }
+function hit(x, z) { const r = 0.3, fy = 0; return blocks.some(b => x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r) || npcs.some(n => Math.abs(n.g.position.y - fy) < 1 && Math.hypot(n.g.position.x - x, n.g.position.z - z) < 0.5); }
+function tryMove(nx, nz) { const g = groundAt(nx, nz); if (g === null || hit(nx, nz)) return false; cam.position.x = nx; cam.position.z = nz; gy = g; return true; }
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; applyFov(); }
+// ---- ズーム（PC: ホイール・トラックパッドのピンチ・＋/−キー、スマホ: 2本指のピンチ、どちらも右の＋/−ボタン） ----
+// 画角（fov）を狭めて寄る。歩かずに遠くの棚の本も大きく見られる。マウスや指の真ん中にあるものが動かないように向きも少し直す
+let zoom = 1, zoomT = 1, zAnchor = null, focusX = innerWidth / 2, focusY = innerHeight / 2, pinch = null;
+const ZMAX = 4, tpos = new Map(), pinchRest = new Set();
+const baseFov = () => innerWidth / innerHeight < 0.8 ? 58 : 66; // 縦長のスマホでは少し寄って、棚や本を大きく見せる
+function applyFov() { cam.fov = 2 * Math.atan(Math.tan(baseFov() * Math.PI / 360) / zoom) * 180 / Math.PI; cam.updateProjectionMatrix(); }
+function setZoom(z, x, y, now) { zoomT = Math.max(1, Math.min(ZMAX, z)); zAnchor = x == null ? null : {x, y}; if (now) { zoom = zoomT; applyFov(); syncZoomUI(); } }
+function stepZoom(dt) {
+  if (Math.abs(zoomT - zoom) < 0.002) { if (zoom !== zoomT) { zoom = zoomT; applyFov(); syncZoomUI(); } return; }
+  const t0 = Math.tan(cam.fov * Math.PI / 360);
+  zoom += (zoomT - zoom) * Math.min(1, dt * 14); applyFov();
+  if (zAnchor) { // 寄る前と後で、マウス（指）の下に見えていた方向がずれないように向きを直す
+    const t1 = Math.tan(cam.fov * Math.PI / 360), nx = zAnchor.x / innerWidth * 2 - 1, ny = 1 - zAnchor.y / innerHeight * 2;
+    yaw += Math.atan(nx * t1 * cam.aspect) - Math.atan(nx * t0 * cam.aspect);
+    pitch = Math.max(-1.3, Math.min(1.3, pitch - Math.atan(ny * t1) + Math.atan(ny * t0)));
+  }
+  syncZoomUI();
+}
+function startPinch(p) {
+  // すでに1本目の指があるとき、2本目でピンチにする（歩いている途中の右手は今までどおり見回し）
+  let other = null;
+  if (drag && drag.id !== p.id && tpos.has(drag.id)) { other = drag.id; drag = null; }
+  else if (moveStick && Math.hypot(moveStick.dx, moveStick.dy) < 0.3 && p.t - moveStick.t < 600) { other = moveStick.id; moveStick = null; stick.style.display = 'none'; knob.style.transform = ''; }
+  if (other == null) return false;
+  const a = tpos.get(other); pinch = {a: other, b: p.id, d0: Math.max(20, Math.hypot(a.x - p.x, a.y - p.y)), z0: zoomT};
+  return true;
+}
+function movePinch() {
+  const a = tpos.get(pinch.a), b = tpos.get(pinch.b); if (!a || !b) return;
+  setZoom(pinch.z0 * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d0, (a.x + b.x) / 2, (a.y + b.y) / 2);
+}
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+  setZoom(zoomT * Math.exp(-d * (e.ctrlKey ? 0.012 : 0.0016)), e.clientX, e.clientY); // ctrlKey: トラックパッドのピンチ
+}, {passive: false});
+// Safari（Mac）のトラックパッドのピンチ
+let gz = 1;
+cv.addEventListener('gesturestart', e => { e.preventDefault(); gz = zoomT; });
+cv.addEventListener('gesturechange', e => { e.preventDefault(); if (!pinch && !tpos.size) setZoom(gz * e.scale, e.clientX, e.clientY); });
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey) return;
+  if (e.key === '+' || e.key === '=' || e.key === ';') setZoom(zoomT * 1.4);
+  else if (e.key === '-') setZoom(zoomT / 1.4);
+  else if (e.key === '0') setZoom(1);
+});
+const zui = document.createElement('div'); zui.id = 'zoomui';
+zui.innerHTML = '<button class="hbtn" id="zin" aria-label="ズームイン（寄る）">＋</button><button class="hbtn" id="zout" aria-label="ズームアウト（引く）">－</button><button class="hbtn" id="zreset" aria-label="ズームを戻す">等倍</button>';
+document.body.appendChild(zui);
+$('zin').addEventListener('click', () => setZoom(zoomT * 1.5)); $('zout').addEventListener('click', () => setZoom(zoomT / 1.5)); $('zreset').addEventListener('click', () => setZoom(1));
+function syncZoomUI() { $('zreset').style.display = zoom > 1.04 ? '' : 'none'; $('zreset').textContent = '×' + zoom.toFixed(1) + ' 戻す'; $('zout').disabled = zoomT <= 1; $('zin').disabled = zoomT >= ZMAX; }
+syncZoomUI();
 addEventListener('resize', resize);
 
-let last = performance.now(), lvShown = 0;
+let last = performance.now();
 function loop(now) {
+  if (COARSE && now - last < 30) { requestAnimationFrame(loop); return; } // スマホは1秒30コマまでにして、電池と発熱をおさえる
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   updateShelfRows(now);
   let f = 0, s = 0;
   if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1;
   if (keys.KeyD) s += 1; if (keys.KeyA) s -= 1;
-  if (keys.ArrowLeft) yaw += 1.8 * dt; if (keys.ArrowRight) yaw -= 1.8 * dt;
+  if (keys.ArrowLeft) yaw += 1.8 * dt / zoom; if (keys.ArrowRight) yaw -= 1.8 * dt / zoom;
   if (moveStick) { f -= moveStick.dy; s += moveStick.dx; }
   if (f || s) {
     const sp = 3 * dt * (keys.ShiftLeft ? 1.8 : 1), sn = Math.sin(yaw), cs = Math.cos(yaw), p = cam.position;
@@ -1032,8 +811,8 @@ function loop(now) {
     tryMove(p.x + dx, p.z); tryMove(p.x, p.z + dz);
   }
   cam.position.y += (gy + 1.6 - cam.position.y) * Math.min(1, dt * 12);
-  const lv = lvOf(gy); if (lv !== lvShown) { lvShown = lv; ['f1', 'f2', 'f3'].forEach((id, i) => $(id) && $(id).classList.toggle('on', lv === i)); }
-  updateNPC(dt, now); updateExplore(dt, now);
+  stepZoom(dt);
+  updateNPC(dt, now);
   for (const f of SHOP3D.onFrame) f(dt, now);
   aimCheck(now);
   if (talking && (talking.g.position.distanceTo(cam.position) > 5)) closeTalk();
@@ -1047,7 +826,7 @@ function loop(now) {
 // ---- 追加機能（js/extras.js）とのつなぎ ----
 // extras.js は KOMOREBI.ready(api => …) で店内に物を置いたり、書店員の会話や本のパネルにボタンを足したりできます
 const EXT = window.KOMOREBI = {ready: f => EXT.started ? f(API) : EXT.inits.push(f), started: false, inits: [], talkButtons: [], panelHooks: [], extraItems: []};
-const API = EXT.api = {openAttr, THREE, renderer, scene, cam, blocks, ALL, RANKING, GN, spots, feats, props, rows, FH, F3, H3, put, box, canvas, tex, M, oak, oakD, white, dark, fabric, fabric2, block, prop, sign, sofa, table, plant, rug, pendant, person, vText, label, mergeGeos, coverCanvas, openPanel, openModal, closeModal, goShelf, esc, DISC, amazonUrl, kindleSearch, musicSearch, $, hiraoki: HIRAOKI, hiraokiDraft: !!HIRA_DRAFT};
+const API = EXT.api = {PLACES, START, CEIL, brass, groundAt, openAttr, THREE, renderer, scene, cam, blocks, ALL, RANKING, GN, spots, feats, props, rows, FH, F3, H3, put, box, canvas, tex, M, oak, oakD, white, dark, fabric, fabric2, block, prop, sign, sofa, table, plant, rug, pendant, person, vText, label, mergeGeos, coverCanvas, openPanel, openModal, closeModal, goShelf, esc, DISC, amazonUrl, kindleSearch, musicSearch, $, hiraoki: HIRAOKI, hiraokiDraft: !!HIRA_DRAFT};
 
 function previewBadge() { const d = document.createElement('div'); d.textContent = '平台の下書きをプレビュー中（この画面だけの表示です）'; d.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:50;background:#b0432f;color:#fff;padding:6px 14px;border-radius:16px;font-size:13px;pointer-events:none'; document.body.appendChild(d); }
 

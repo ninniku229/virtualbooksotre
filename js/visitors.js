@@ -39,7 +39,9 @@
   const waitShop = () => new Promise(ok => { const t = () => window.SHOP3D ? ok(window.SHOP3D) : setTimeout(t, 200); t(); });
 
   // 鍵が設定されているか先に確かめてから、配信サービスのプログラムを読み込む
-  getToken().then(first => { CHANNEL = first.channel; ROOM = first.room; say('部屋 ' + ROOM + ' に案内されました'); return loadSDK().then(waitShop).then(S => start(S, first.tokenRequest)); }).catch(e => { say('停止中: ' + (e && e.message || e)); if (e && e.busy) waitShop().then(soloNote); });
+  // お店が開いて少したってから始める（最初の読み込みとぶつからないように）
+  const afterOpen = () => new Promise(ok => { const t = () => window.KOMOREBI && window.KOMOREBI.started ? setTimeout(ok, 2500) : setTimeout(t, 300); t(); });
+  afterOpen().then(getToken).then(first => { CHANNEL = first.channel; ROOM = first.room; say('部屋 ' + ROOM + ' に案内されました'); return loadSDK().then(waitShop).then(S => start(S, first.tokenRequest)); }).catch(e => { say('停止中: ' + (e && e.message || e)); if (e && e.busy) waitShop().then(soloNote); });
 
   function start(S, first) {
     const THREE = window.THREE;

@@ -6,7 +6,7 @@
 //   2) 話題の本モード: 楽天のキーがないとき。
 //      data/picks.json（店主＝Claude が毎週えらぶ「今話題の本」のISBNリスト）をもとに、
 //      openBD（版元ドットコム）と Google ブックスから書誌と表紙を集める。購入リンクはAmazon（アソシエイトIDは js/config.js）。
-//      棚が約3000冊になるよう、足りない分は openBD の新刊（表紙のある本）で埋める（週1回入れ替え、cache/filler.json）。
+//      棚が約1000冊になるよう、足りない分は openBD の新刊（表紙のある本）で埋める（週1回入れ替え、cache/filler.json）。
 // 冊数は scripts/shelves.mjs で決めます。表紙の色は cache/colors.json におぼえておき、毎回すべての表紙を取り直さないようにします。
 //
 // 手元で試すとき:
@@ -24,7 +24,7 @@ const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const readJSON = (f, d) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return d; } };
 const writeJSON = (f, v) => { mkdirSync('cache', { recursive: true }); writeFileSync(f, JSON.stringify(v)); };
 
-// 表紙の色のおぼえ（URL → 色。'' は「使えない画像」）。3000冊の表紙を毎日取り直さないため
+// 表紙の色のおぼえ（URL → 色。'' は「使えない画像」）。1000冊の表紙を毎日取り直さないため
 const COLORS = readJSON('cache/colors.json', {});
 async function colorOf(url) {
   if (!url) return null;
@@ -55,7 +55,8 @@ async function coverColor(url) {
 function writeData(source, books, ranking) {
   const credit = source.name === 'rakuten' ? 'データ提供: 楽天ウェブサービス' : '書誌・書影: openBD（版元ドットコム）／Google ブックス';
   const head = `// このファイルは scripts/update-books.mjs が自動で書き換えます（${today} 更新）。手で直さないでください。\n// ${credit}\n`;
-  writeFileSync('data/books.js', `${head}window.SHOP_SOURCE = ${JSON.stringify(source)};\nwindow.SHOP_BOOKS = ${JSON.stringify(books).replace(/\},\{/g, '},\n{')};\n`);
+  // 空の項目（null や ''）は書かない（ファイルを小さくして、お店を早く開くため）
+  writeFileSync('data/books.js', `${head}window.SHOP_SOURCE = ${JSON.stringify(source)};\nwindow.SHOP_BOOKS = ${JSON.stringify(books, (k, v) => v === null || v === '' ? undefined : v).replace(/\},\{/g, '},\n{')};\n`);
   writeFileSync('data/ranking.js', `${head}window.SHOP_RANKING = ${JSON.stringify(ranking, null, 1)};\n`);
   // 使わなくなった表紙の色は捨てる（ファイルが大きくなりすぎないように）
   const used = new Set([...Object.values(books).flat(), ...ranking].map(b => b.image).filter(Boolean));
@@ -148,7 +149,7 @@ async function googleCover(s13) {
 // ---- openBD の新刊で棚を埋める ----
 // openBD に登録された本（版元ドットコムの会員出版社など）のうち、表紙があって最近出た本を、Cコードで棚に分ける。
 // 売れ筋の順位ではないので、店内では「新刊」として扱う。重いので週1回だけ作り直し、ほかの日は cache/filler.json を使う。
-const FILLER_V = 2; // 集め方を変えたら上げる（古いおぼえを使わず作り直す）
+const FILLER_V = 3; // 集め方を変えたら上げる（古いおぼえを使わず作り直す）
 const NG = /成人|アダルト|官能|R-?18|18禁|写真集/;
 function pubYm(s) { const d = String(s || '').replace(/\D/g, ''); return d.length >= 6 ? +d.slice(0, 6) : 0; }
 function ccode(d) { const sub = d?.onix?.DescriptiveDetail?.Subject || []; const c = sub.find(x => x.SubjectSchemeIdentifier === '78'); return c ? clean(c.SubjectCode) : ''; }
@@ -225,7 +226,7 @@ async function scanOpenbd(need) {
       return {
         title: clean(sm.title) + (clean(sm.volume) ? ' ' + clean(sm.volume) : ''),
         author: clean(sm.author).replace(/／著|\s*著$/g, '').replace(/,/g, '・'),
-        desc: `${clean(sm.publisher)}・${Math.floor(ym / 100)}年${ym % 100}月刊。` + short(openbdText(d), 40), // 3000冊ぶんのデータが重くならないよう短く
+        desc: `${clean(sm.publisher)}・${Math.floor(ym / 100)}年${ym % 100}月刊。` + short(openbdText(d), 40), // 1000冊ぶんのデータが重くならないよう短く
         asin: isbn10(s13), image, color, isbn: s13,
       };
     });
@@ -273,7 +274,10 @@ async function picksMode() {
   const need = {}; for (const s of PICKS_SHELVES) need[s.name] = Math.max(0, s.count - (books[s.name] || []).length);
   const filler = await openbdFiller(need, taken);
   for (const [shelf, list] of Object.entries(filler)) books[shelf] = [...(books[shelf] || []), ...list];
-  writeData({ name: 'picks', updated: picks.updated || today, label: picks.label || '' }, books, ranking);
+  // 棚の順番を shelves.mjs の並びにそろえる（店内の棚もこの順に並ぶ）
+  const ordered = {}; for (const s of PICKS_SHELVES) if (books[s.name]?.length) ordered[s.name] = books[s.name];
+  for (const [k, v] of Object.entries(books)) if (!ordered[k] && v.length) ordered[k] = v;
+  writeData({ name: 'picks', updated: picks.updated || today, label: picks.label || '' }, ordered, ranking);
   console.log(`話題の本モード: ランキング ${ranking.length}冊 / リスト更新日 ${picks.updated}`);
 }
 
