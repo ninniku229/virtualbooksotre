@@ -794,7 +794,16 @@ const hl = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMate
 let hovered = null, drag = null, moveStick = null;
 const rowFrame = new THREE.Object3D(); scene.add(rowFrame);
 addEventListener('keydown', e => { if (e.code === 'Escape') { closeModal(); closePanel(); closeTalk(); return; } if (e.target.tagName === 'INPUT') return; keys[e.code] = true; });
-addEventListener('keyup', e => keys[e.code] = false);
+addEventListener('keyup', e => { keys[e.code] = false; if (e.key === 'Meta') clearKeys(); }); // Macは⌘を押している間ほかのキーのkeyupが来ないことがある
+// 別のタブやウィンドウに移ると keyup / pointerup が届かず「押しっぱなし」のまま歩き続けるので、焦点が外れたら入力を全部はなす
+function clearKeys() { for (const k in keys) keys[k] = false; }
+function releaseAll() {
+  clearKeys();
+  if (moveStick) { moveStick = null; stick.style.display = 'none'; knob.style.transform = ''; }
+  if (drag) { drag = null; cv.style.cursor = ''; }
+}
+addEventListener('blur', releaseAll); addEventListener('pagehide', releaseAll); addEventListener('contextmenu', clearKeys);
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
 function pick(cx, cy, far = 7) {
   ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, cam); ray.far = far;
   for (const h of ray.intersectObjects([...rows, ...feats, ...occluders, ...props])) {
@@ -839,7 +848,7 @@ function up(e) {
   if (moveStick && e.pointerId === moveStick.id) { const ms = moveStick; moveStick = null; stick.style.display = 'none'; knob.style.transform = ''; if (e.type === 'pointerup' && Math.hypot(ms.dx, ms.dy) < 0.15 && performance.now() - ms.t < 400) tapAt(e); return; }
   if (drag && e.pointerId === drag.id) { const tap = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8 && performance.now() - drag.t < 400; drag = null; cv.style.cursor = ''; if (tap && e.type === 'pointerup') tapAt(e); }
 }
-cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('lostpointercapture', up); // 指やマウスを取りこぼしたときも止める
 const COARSE = matchMedia('(pointer:coarse)').matches;
 if (COARSE) tip.style.font = '700 18px/1.4 "Zen Kaku Gothic New",sans-serif';
 if (COARSE) document.getElementById('hint').textContent = '左側をなぞって歩く ・ 右側をなぞって見回す ・ 本や人、端末をタップ';
