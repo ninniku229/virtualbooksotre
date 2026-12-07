@@ -149,7 +149,7 @@ async function googleCover(s13) {
 // ---- openBD の新刊で棚を埋める ----
 // openBD に登録された本（版元ドットコムの会員出版社など）のうち、表紙があって最近出た本を、Cコードで棚に分ける。
 // 売れ筋の順位ではないので、店内では「新刊」として扱う。重いので週1回だけ作り直し、ほかの日は cache/filler.json を使う。
-const FILLER_V = 3; // 集め方を変えたら上げる（古いおぼえを使わず作り直す）
+const FILLER_V = 4; // 集め方を変えたら上げる（古いおぼえを使わず作り直す）
 const NG = /成人|アダルト|官能|R-?18|18禁|写真集/;
 function pubYm(s) { const d = String(s || '').replace(/\D/g, ''); return d.length >= 6 ? +d.slice(0, 6) : 0; }
 function ccode(d) { const sub = d?.onix?.DescriptiveDetail?.Subject || []; const c = sub.find(x => x.SubjectSchemeIdentifier === '78'); return c ? clean(c.SubjectCode) : ''; }
@@ -191,10 +191,10 @@ async function scanOpenbd(need) {
   const from = pubYm(d0.toISOString()), until = now + (now % 100 === 12 ? 89 : 1); // 5年前〜来月（新しい順に使う）
   const cand = {}; for (const k of Object.keys(need)) cand[k] = [];
   const totalNeed = Object.values(need).reduce((a, n) => a + n, 0);
-  const enough = () => Object.values(cand).reduce((a, l) => a + l.length, 0) >= totalNeed * 1.3 && Object.entries(need).every(([k, n]) => cand[k].length >= Math.min(n, 150));
+  const enough = () => Object.values(cand).reduce((a, l) => a + l.length, 0) >= totalNeed * 1.3 && Object.entries(need).every(([k, n]) => cand[k].length >= Math.min(n, 230));
   // coverage の後ろ（新しく登録された本）から1000冊ずつ見る。最大で30万冊ぶん
   const seenTitle = new Set();
-  for (let end = all.length, step = 0; end > 0 && step < 300 && !enough(); end -= 1000, step++) {
+  for (let end = all.length, step = 0; end > 0 && step < 400 && !enough(); end -= 1000, step++) {
     const chunk = all.slice(Math.max(0, end - 1000), end);
     let arr = [];
     try {
