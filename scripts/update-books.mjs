@@ -149,8 +149,9 @@ async function googleCover(s13) {
 // ---- openBD の新刊で棚を埋める ----
 // openBD に登録された本（版元ドットコムの会員出版社など）のうち、表紙があって最近出た本を、Cコードで棚に分ける。
 // 売れ筋の順位ではないので、店内では「新刊」として扱う。重いので週1回だけ作り直し、ほかの日は cache/filler.json を使う。
-const FILLER_V = 4; // 集め方を変えたら上げる（古いおぼえを使わず作り直す）
+const FILLER_V = 5; // 集め方を変えたら上げる（古いおぼえを使わず作り直す）
 const NG = /成人|アダルト|官能|R-?18|18禁|写真集/;
+function seriesKey(t) { return t.normalize('NFKC').trim().replace(/(\s+(第?\d+巻?|[上中下]巻?)|\s*[(][上中下\d]+[)]|第\d+巻)+$/, '').trim(); }
 function pubYm(s) { const d = String(s || '').replace(/\D/g, ''); return d.length >= 6 ? +d.slice(0, 6) : 0; }
 function ccode(d) { const sub = d?.onix?.DescriptiveDetail?.Subject || []; const c = sub.find(x => x.SubjectSchemeIdentifier === '78'); return c ? clean(c.SubjectCode) : ''; }
 async function openbdFiller(need, taken) {
@@ -206,7 +207,7 @@ async function scanOpenbd(need) {
       const ym = pubYm(sm.pubdate); if (ym < from || ym > until) continue;
       const shelf = shelfOfCcode(ccode(d)); if (!shelf || !cand[shelf]) continue;
       const title = clean(sm.title) + (clean(sm.volume) ? ' ' + clean(sm.volume) : '');
-      const key = clean(sm.title); // 同じシリーズの別巻は1冊だけ
+      const key = seriesKey(clean(sm.title)); // 同じシリーズの別巻は1冊だけ（タイトル末尾の巻数も外して比べる）
       if (NG.test(title + clean(sm.series)) || seenTitle.has(key)) continue;
       seenTitle.add(key);
       cand[shelf].push({ ym, sm, d });

@@ -14,9 +14,12 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
 // ---- 本のデータ（data/books.js）を1冊ずつの形にする ----
-const BOOKS = [];
+const BOOKS = [], SERIES = new Set();
+// 同じシリーズの別巻（「〇〇 1」「〇〇 2」…）は最初の1冊だけ使う
+const seriesKey = t => String(t).normalize('NFKC').trim().replace(/(\s+(第?\d+巻?|[上中下]巻?)|\s*[(][上中下\d]+[)]|第\d+巻)+$/, '').trim();
 for (const [genre, list] of Object.entries(window.SHOP_BOOKS || {})) for (const b of list) {
   if (!b.title) continue;
+  const sk = seriesKey(b.title); if (SERIES.has(sk)) continue; SERIES.add(sk);
   const desc = String(b.desc || '');
   // 新刊のdescは「出版社・2026年7月刊。紹介文…」の形。出版社と刊行月は小さく、紹介文を本文に
   const m = desc.match(/^(.*?)・(\d{4})年(\d{1,2})月刊。(.*)$/);
