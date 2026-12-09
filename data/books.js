@@ -1,4 +1,4 @@
-// このファイルは scripts/update-books.mjs が自動で書き換えます（2026-12-08 更新）。手で直さないでください。
+// このファイルは scripts/update-books.mjs が自動で書き換えます（2026-12-09 更新）。手で直さないでください。
 // 書誌・書影: openBD（版元ドットコム）／Google ブックス
 window.SHOP_SOURCE = {"name":"picks","updated":"2026-12-06","label":"今年の話題の本"};
 window.SHOP_BOOKS = {"日本の小説":[{"title":"イン・ザ・メガチャーチ","author":"朝井リョウ","desc":"2026年いちばん売れた文芸書。朝井リョウの長編。","asin":"4296121049","image":"https://books.google.com/books/content?id=ic560QEACAAJ&printsec=frontcover&img=1&zoom=1","color":"#050304","isbn":"9784296121045"},
