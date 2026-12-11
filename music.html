@@ -83,10 +83,7 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;padding:4px 16
 .rw{max-width:640px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom))}
 .rw h2{margin:0;font:700 28px/1.25 "Shippori Mincho",serif}
 .lead{margin:6px 0 14px;color:var(--dim)}
-.gl{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 20px}
-.gch{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--dim);cursor:pointer;font-size:14px}
-.gch.on{background:var(--ink);border-color:var(--ink);color:#fbf6ec;font-weight:700}
-.gch.on::before{content:"✓ "}
+.err{display:block;font-size:11px;color:#9a8a76;word-break:break-all}
 .big{min-height:54px;padding:0 28px;border-radius:12px;border:0;background:var(--ink);color:#fbf6ec;font-weight:700;font-size:17px;cursor:pointer}
 .big:disabled{opacity:.4}
 .steps{margin:0 0 18px;padding-left:1.3em;color:var(--ink)}
@@ -120,7 +117,6 @@ p.note{color:var(--dim);margin:20px 0 0;font-size:12px}
 <header>
   <h1>イントロ選曲</h1>
   <div class="prog"><span id="pt">0 / 15</span><div class="bar"><i id="pb"></i></div></div>
-  <button class="pill" id="genres">ジャンル</button>
   <button class="pill" id="see" disabled>おすすめ</button>
 </header>
 <main>
@@ -142,13 +138,11 @@ p.note{color:var(--dim);margin:20px 0 0;font-size:12px}
     <li>振り分けると、その曲の正体がわかります</li>
     <li>15曲で、あなた好みの曲をおすすめします</li>
   </ol>
-  <h4>聴きたいジャンル</h4>
-  <div class="gl" id="gl"></div>
-  <button class="big" id="go">はじめる</button>
+  <p class="lead">邦ロックからシティポップ、洋楽、ヒップホップまで、ジャンルはランダムに出てきます。</p>
+  <button class="big" id="go" disabled>はじめる</button>
   <p class="note">音が出ます。試聴・ジャケット・曲の情報は provided courtesy of iTunes.</p>
 </div></section>
 <section class="over" id="result" aria-live="polite"><div class="rw" id="rbody"></div></section>
-<script src="data/music-seeds.js"></script>
 <script src="js/music.js"></script>
 </body>
 </html>

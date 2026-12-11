@@ -1,10 +1,12 @@
 // イントロ選曲（music.html）
 // 曲名もアーティスト名も伏せたまま、試聴の最初の数秒だけで「好き / いまいち / すごく好き」を振り分ける。
 // 振り分けた直後に正体（ジャケット・曲名・アーティスト）を見せ、15曲でおすすめの曲を出す。
-// 曲の情報と試聴は iTunes Search API（無料・キー不要）をブラウザから直接呼ぶ（JSONP）。サーバーなし・ライブラリなし。
+// 曲はジャンルもアーティストも完全ランダムに出す（好みはおすすめにだけ使う）。
+// 曲の情報は自サイトの中継 /api/songs（iTunes Search API を呼んで結果をCDNに1日おぼえる）から取る。
+// 中継に届かないときだけ、ブラウザから iTunes を直接呼ぶ（JSONP）。ライブラリなし。
 // Appleの規約: 試聴はストリーミングのみ（保存・キャッシュしない）、試聴の近くにストアへのリンク、「provided courtesy of iTunes」を表示。
 // 振り分けの記録（曲のID・判定・ジャンル・アーティスト名だけ）はこの端末の localStorage にだけ保存する。
-(() => {
+(async () => {
 'use strict';
 const GOAL = 15;            // 15曲でおすすめを出す（あとから10曲ずつ追加できる）
 const MIN_SEE = 5;          // 5曲振り分けたら途中でもおすすめを見られる
@@ -16,10 +18,11 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const norm = s => String(s || '').normalize('NFKC').toLowerCase().replace(/[\s　.,'’!?・]/g, '');
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const randn = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 
-// ---- 種リスト（data/music-seeds.js） ----
-const SEEDS = (window.MUSIC_SEEDS || []).filter(s => s && s.genre && Array.isArray(s.artists) && s.artists.length);
+// ---- 種リスト（data/music-seeds.json。/api/songs も同じファイルで受け付けるアーティストを決めている） ----
+let lastErr = '';
+const SEEDS = ((await fetch('data/music-seeds.json').then(r => r.json()).catch(e => { lastErr = 'seeds ' + e; return []; })) || [])
+  .filter(s => s && s.genre && Array.isArray(s.artists) && s.artists.length);
 const GENRE = new Map(SEEDS.map(s => [s.genre, s]));
 const ARTIST_GENRE = new Map(); for (const s of SEEDS) for (const a of s.artists) ARTIST_GENRE.set(a, s.genre);
 
@@ -51,17 +54,32 @@ async function jsonp(params) {
 // ---- アーティストごとの曲（ページを開いている間だけメモリに持つ） ----
 const POOLS = new Map();   // seed artist -> {st:'loading'|'ok'|'fail', tracks:[], p:Promise}
 const TRACKS = new Map();  // trackId -> track
+// 1組分の曲を取る: まず自サイトの中継、だめならiTunesを直接（JSONP）
+let relayDead = false; // 中継そのものに届かない（通信エラー）ときは、以後は直接だけにする
+async function search(artist) {
+  if (!relayDead) try {
+    const r = await fetch('api/songs?artist=' + encodeURIComponent(artist));
+    const j = await r.json().catch(() => null);
+    if (r.ok && j && Array.isArray(j.results)) return j.results;
+    lastErr = 'relay ' + r.status + (j && j.error ? ' ' + j.error : '');
+  } catch (e) { lastErr = 'relay ' + (e && e.message || e); relayDead = true; }
+  try { const d = await jsonp({term: artist, country: 'JP', lang: 'ja_jp', media: 'music', entity: 'song', attribute: 'artistTerm', limit: 50}); return (d && d.results) || []; }
+  catch (e) { lastErr += ' / itunes ' + (e && e.message || e); throw e; }
+}
 function ensurePool(artist) {
   let p = POOLS.get(artist);
   if (p) return p.p;
   p = {st: 'loading', tracks: []}; POOLS.set(artist, p);
-  p.p = jsonp({term: artist, country: 'JP', lang: 'ja_jp', media: 'music', entity: 'song', attribute: 'artistTerm', limit: 50})
-    .then(data => {
-      const want = norm(artist), names = new Set(), out = [];
-      for (const r of (data && data.results) || []) {
-        if (r.kind !== 'song' || !r.previewUrl || !r.trackId || !r.trackViewUrl) continue;
-        const an = norm(r.artistName);
-        if (!an.includes(want) && !want.includes(an)) continue; // 同名の別人や、名前がちょっと入っているだけの曲を外す
+  p.p = search(artist)
+    .then(results => {
+      const rows = results.filter(r => r && r.kind === 'song' && r.previewUrl && r.trackId && r.trackViewUrl);
+      // 同じ名前の別人や、名前が少し入っているだけの曲を外す: いちばん多く出てくるアーティスト（名前が合えばそれを優先）の曲だけ使う
+      const want = norm(artist), cnt = new Map();
+      for (const r of rows) { const an = norm(r.artistName), hit = an && (an.includes(want) || want.includes(an)); const k = r.artistId || an; cnt.set(k, (cnt.get(k) || 0) + 1 + (hit ? 1000 : 0)); }
+      const best = [...cnt].sort((a, b) => b[1] - a[1])[0];
+      const names = new Set(), out = [];
+      for (const r of rows) {
+        if (!best || (r.artistId || norm(r.artistName)) !== best[0]) continue;
         const tn = norm(String(r.trackName).replace(/\s*[(\[（［].*?[)\]）］]\s*/g, '').replace(/\s+-\s+.*$/, ''));
         if (names.has(tn)) continue; names.add(tn); // ライブ版・リマスターなど同じ曲の別版は1つだけ
         const t = {
@@ -72,6 +90,7 @@ function ensurePool(artist) {
         out.push(t); TRACKS.set(t.id, t);
         if (out.length >= 25) break;
       }
+      if (!out.length) lastErr = `${artist}: 曲なし（${results.length}件中）`;
       p.tracks = shuffle(out); p.st = out.length ? 'ok' : 'fail';
     })
     .catch(() => { p.st = 'fail'; POOLS.delete(artist); netFails++; });
@@ -83,13 +102,12 @@ let netFails = 0;
 const W = {like: 1, super: 2, nope: -0.7};
 let hist = [];  // [{id, v, a: seed artist, g: genre}]
 let goal = GOAL;
-let genresOn = new Set(SEEDS.map(s => s.genre));
+const genresOn = new Set(SEEDS.map(s => s.genre)); // ジャンルは選ばない（全部から完全ランダム）
 try {
   const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
   if (s && Array.isArray(s.hist)) { hist = s.hist.filter(h => h && h.id && W[h.v] != null && GENRE.has(h.g)); goal = Math.max(GOAL, s.goal || GOAL); }
-  if (s && Array.isArray(s.genres)) { const g = s.genres.filter(x => GENRE.has(x)); if (g.length) genresOn = new Set(g); }
 } catch (e) {}
-const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify({hist, goal, genres: [...genresOn]})); } catch (e) {} };
+const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify({hist, goal})); } catch (e) {} };
 const seen = () => new Set(hist.map(h => h.id));
 
 function model() {
@@ -105,26 +123,19 @@ function model() {
   return {pos, neg, art, pref, spread, likes};
 }
 
-// 次に聴かせる曲: 好きそうなジャンルを中心に、まだ試していないジャンルもときどき混ぜる。同じアーティストは続けない
+// 次に聴かせる曲: ジャンルもアーティストも完全ランダム（直前の3組と同じアーティストは避ける）。
+// ただ問い合わせ回数を抑えるため、半分くらいは、もう曲を取ってきてあるアーティストからランダムに選ぶ
 async function pickNext(skip = new Set()) {
-  for (let tries = 0; tries < 8; tries++) {
-    const M = model(), S = seen();
-    const recentG = hist.slice(-2).map(h => h.g), recentA = hist.slice(-3).map(h => h.a).concat([...skip].map(id => (TRACKS.get(id) || {}).seed));
-    let bg = null, bs = -1e9;
-    for (const g of genresOn) {
-      let s = M.pref[g] + randn() * M.spread[g] * 1.3;
-      if (recentG.includes(g)) s -= recentG[0] === recentG[1] ? 0.5 : 0.15;
-      if (s > bs) { bs = s; bg = g; }
-    }
-    if (!bg) return null;
-    const cands = GENRE.get(bg).artists.filter(a => { const p = POOLS.get(a); return !(p && p.st === 'fail') && !recentA.includes(a) && (M.art[a] || 0) > -1.3; });
-    if (!cands.length) continue;
-    // 問い合わせ回数を抑えるため、曲を取ってきてあるアーティストを優先する。取ってあるのが2組未満のジャンルだけ新しく取りに行く（1分の上限に近いときは取りに行かない）
-    const loaded = a => { const p = POOLS.get(a); return p && p.st !== 'fail' ? 1 : 0; };
-    const fresh = canCall() && (cands.filter(a => loaded(a)).length < 2 || Math.random() < 0.15);
-    const sc = a => (M.art[a] || 0) * 0.5 + Math.random() + (fresh ? 0 : loaded(a) * 3);
-    cands.sort((x, y) => sc(y) - sc(x));
-    const artist = cands[0];
+  for (let tries = 0; tries < 10; tries++) {
+    const S = seen(), recentA = hist.slice(-3).map(h => h.a).concat([...skip].map(id => (TRACKS.get(id) || {}).seed));
+    const ok = a => { const p = POOLS.get(a); return !(p && p.st === 'fail') && !recentA.includes(a); };
+    const all = SEEDS.flatMap(g => g.artists).filter(ok);
+    const loaded = all.filter(a => { const p = POOLS.get(a); return p && p.st === 'ok'; });
+    if (!all.length) return null;
+    const useLoaded = loaded.length >= 4 && (Math.random() < 0.5 || !canCall());
+    const g = SEEDS[Math.floor(Math.random() * SEEDS.length)].artists.filter(ok); // まずジャンルを均等に選び、その中のアーティストを選ぶ
+    const pool = useLoaded ? loaded : g.length ? g : all;
+    const artist = pool[Math.floor(Math.random() * pool.length)];
     await ensurePool(artist);
     const p = POOLS.get(artist);
     if (!p || p.st !== 'ok') { if (netFails >= 3) return null; continue; }
@@ -225,8 +236,8 @@ function makeCard(t, back) {
 function render() {
   stack.innerHTML = '';
   if (!cur) {
-    stack.innerHTML = netFails >= 3 ? '<div class="empty">曲の情報を取ってこられませんでした。<br>通信を確かめて、<button class="pill" id="retry">もう一度ためす</button></div>'
-      : '<div class="empty">選べる曲がなくなりました。<br>ジャンルを増やすか、おすすめを見てみましょう。</div>';
+    stack.innerHTML = netFails >= 3 ? `<div class="empty">曲の情報を取ってこられませんでした。<br>通信を確かめて、<button class="pill" id="retry">もう一度ためす</button><small class="err">${esc(lastErr)}</small></div>`
+      : `<div class="empty">選べる曲がなくなりました。<br>おすすめを見てみましょう。<small class="err">${esc(lastErr)}</small></div>`;
     const r = $('retry'); if (r) r.onclick = () => { netFails = 0; loadCur(); };
     syncUI(); return;
   }
@@ -355,23 +366,13 @@ function closeResult() {
   if (cur) { render(); play(cur); prepNext(); } else if (!$('start').classList.contains('open')) loadCur();
 }
 
-// ---- はじめの画面（ジャンルを選んで「はじめる」） ----
-function openStart() {
-  $('gl').innerHTML = SEEDS.map(s => `<button class="gch${genresOn.has(s.genre) ? ' on' : ''}" data-g="${esc(s.genre)}" aria-pressed="${genresOn.has(s.genre)}">${esc(s.genre)}</button>`).join('');
-  $('start').classList.add('open'); syncStart();
-}
-function syncStart() { $('go').disabled = !genresOn.size; $('go').textContent = hist.length ? `続きから聴く（${hist.length}曲済み）` : 'はじめる'; }
-$('gl').addEventListener('click', e => {
-  const b = e.target.closest('.gch'); if (!b) return;
-  const g = b.dataset.g; genresOn.has(g) ? genresOn.delete(g) : genresOn.add(g);
-  b.classList.toggle('on', genresOn.has(g)); b.setAttribute('aria-pressed', genresOn.has(g)); save(); syncStart();
-});
+// ---- はじめの画面（「はじめる」でスマホの音を有効にする） ----
+function openStart() { $('start').classList.add('open'); $('go').disabled = !SEEDS.length; $('go').textContent = hist.length ? `続きから聴く（${hist.length}曲済み）` : 'はじめる'; }
 $('go').onclick = () => {
   unlock(); $('start').classList.remove('open'); cur = nxt = null;
   if (!hist.length) { hintEl = document.createElement('div'); hintEl.className = 'hint'; hintEl.textContent = '右へ＝好き ・ 左へ＝いまいち ・ 上へ＝すごく好き'; }
   loadCur().then(() => { if (hintEl && !hintEl.isConnected && cur) stack.appendChild(hintEl); });
 };
-$('genres').onclick = () => { stop(); openStart(); };
 
 // ---- 操作 ----
 $('bok').onclick = () => decide('like');
@@ -390,5 +391,5 @@ function hideHint() { if (hintEl) { const h = hintEl; h.style.opacity = 0; setTi
 
 // 開いたらすぐ、最初の数組の曲を取りに行っておく（「はじめる」を押してから待たないように）
 syncUI(); openStart();
-for (const g of shuffle([...genresOn]).slice(0, 2)) ensurePool(shuffle(GENRE.get(g).artists.slice())[0]);
+for (const g of shuffle(SEEDS.slice()).slice(0, 2)) ensurePool(shuffle(g.artists.slice())[0]);
 })();
