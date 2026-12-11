@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>イントロ選曲 — 曲名を伏せて、耳だけで選ぶ（試作）</title>
+<meta name="description" content="曲名もアーティストも伏せたまま、最初の数秒だけ聴いて好き・いまいちをスワイプ。15曲ほどで、あなた好みの曲をおすすめします。">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2b2118">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@700&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://itunes.apple.com">
+<style>
+/* イントロ選曲（試作）: スワイプ書店と同じ純喫茶の色。カードはジャケットの代わりに伏せたレコード */
+:root{color-scheme:light;--ink:#2b2118;--dim:#6e5c48;--bg:#efe7da;--card:#fbf7f0;--line:#dccab0;--red:#9a3a2a;--green:#3d6a3a;--gold:#b8862e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+button{font:inherit;color:inherit}
+a{color:inherit}
+:focus-visible{outline:3px solid #4a8bb0;outline-offset:2px}
+header{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 8px}
+header h1{margin:0;font:700 21px/1.1 "Shippori Mincho",serif;letter-spacing:.06em;flex:none}
+.prog{flex:1;display:flex;flex-direction:column;gap:4px;min-width:48px}
+.prog span{font-size:12px;color:var(--dim);text-align:right}
+.bar{height:6px;border-radius:3px;background:#e0d3bd;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ink);transition:width .3s}
+.pill{min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);font-weight:700;font-size:13px;cursor:pointer;flex:none}
+.pill:disabled{opacity:.45;cursor:default}
+main{flex:1;display:flex;flex-direction:column;align-items:center;padding:4px 16px 0;min-height:0}
+.stack{position:relative;flex:1;width:min(420px,100%);min-height:0;margin:4px 0 8px}
+.cardx{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 12px 30px rgba(60,40,20,.16);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;will-change:transform}
+.cardx.back{transform:scale(.95) translateY(10px);box-shadow:0 6px 16px rgba(60,40,20,.1);pointer-events:none}
+.cardx.back .playb{visibility:hidden}
+.cardx.fly{transition:transform .35s ease-out,opacity .35s}
+.cardx.snap{transition:transform .25s ease}
+/* 伏せたレコード */
+.cv{flex:1 1 0;min-height:150px;position:relative;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,color-mix(in srgb,var(--c) 30%,#efe5d4),#e6dccb 70%)}
+.disc{width:min(70%,62vh);max-width:280px;aspect-ratio:1;border-radius:50%;background:repeating-radial-gradient(circle,#1b1512 0 2px,#2a211c 2px 4px);box-shadow:0 12px 28px rgba(30,20,10,.35);display:grid;place-items:center;position:relative}
+.disc::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 30deg,transparent 0 40deg,rgba(255,255,255,.13) 55deg,transparent 70deg 220deg,rgba(255,255,255,.09) 235deg,transparent 250deg)}
+.disc .lab{width:36%;aspect-ratio:1;border-radius:50%;background:var(--c);color:#fbf6ec;display:grid;place-items:center;font:700 clamp(22px,7vw,34px) "Shippori Mincho",serif;box-shadow:inset 0 0 0 3px rgba(255,255,255,.25)}
+.disc.spin{animation:spin 2.4s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.playb{position:absolute;right:18px;bottom:16px;width:64px;height:64px;border-radius:50%;border:0;background:var(--card);box-shadow:0 6px 16px rgba(40,25,10,.3);cursor:pointer;display:grid;place-items:center;padding:0}
+.ring{position:absolute;inset:3px;border-radius:50%;display:block}
+.ring i{--p:0;position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--ink) calc(var(--p)*360deg),#e6dccb 0);-webkit-mask:radial-gradient(circle,transparent 62%,#000 64%);mask:radial-gradient(circle,transparent 62%,#000 64%)}
+.ic{position:relative;width:0;height:0;border-left:16px solid var(--ink);border-top:10px solid transparent;border-bottom:10px solid transparent;margin-left:4px}
+.on .ic{width:16px;height:18px;border:0;margin:0;background:linear-gradient(90deg,var(--ink) 0 5px,transparent 5px 11px,var(--ink) 11px)}
+.info{padding:12px 18px 12px;flex:none}
+.info h2{margin:0;font:700 21px/1.3 "Shippori Mincho",serif}
+.au{margin:2px 0 6px;color:var(--dim);font-size:14px}
+.tag{display:inline-block;font-size:12px;padding:1px 10px;border:1px solid var(--line);border-radius:999px;color:var(--dim)}
+.meta{margin:8px 0 0;font-size:12px;color:var(--dim);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.cr{font-size:11px;color:var(--dim)}
+.am{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border-radius:999px;background:var(--ink);color:#fbf6ec;font-weight:700;font-size:12px;text-decoration:none;white-space:nowrap}
+.stamp{position:absolute;top:22px;padding:4px 14px;border:4px solid;border-radius:10px;font:700 26px "Shippori Mincho",serif;opacity:0;background:rgba(251,247,240,.85);pointer-events:none}
+.stamp.like{left:20px;color:var(--green);transform:rotate(-12deg)}
+.stamp.nope{right:20px;color:var(--red);transform:rotate(12deg)}
+.stamp.super{left:50%;top:auto;bottom:40%;transform:translateX(-50%);color:var(--gold);white-space:nowrap}
+/* 振り分けた曲の正体 */
+.reveal{width:min(420px,100%);display:flex;align-items:center;gap:10px;padding:8px 10px;margin:0 0 8px;background:var(--card);border:1px solid var(--line);border-radius:12px;visibility:hidden;opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s}
+.reveal.show{visibility:visible;opacity:1;transform:none}
+.reveal img{width:46px;height:46px;border-radius:4px;object-fit:cover;flex:none;background:#ddd}
+.rv{flex:1;display:flex;flex-direction:column;line-height:1.3;font-size:12px;color:var(--dim);overflow:hidden}
+.rv b{font-size:14px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vd{font-weight:700}.vd.like{color:var(--green)}.vd.nope{color:var(--red)}.vd.super{color:#8a6418}
+.acts{display:flex;gap:18px;justify-content:center;align-items:center;padding:0 0 4px}
+.rb{width:62px;height:62px;border-radius:50%;border:1px solid var(--line);background:var(--card);box-shadow:0 6px 16px rgba(60,40,20,.14);font-size:27px;cursor:pointer;display:grid;place-items:center;line-height:1}
+.rb.s{width:46px;height:46px;font-size:20px}
+.rb.no{color:var(--red)}.rb.ok{color:var(--green)}.rb.sp{color:var(--gold)}
+.rb:disabled{opacity:.35;cursor:default}
+.rb:active{transform:scale(.94)}
+.lbl{display:flex;gap:18px;justify-content:center;font-size:11px;color:var(--dim);margin:0 0 calc(8px + env(safe-area-inset-bottom))}
+.lbl span{width:62px;text-align:center}.lbl span.s{width:46px}
+.hint{position:absolute;left:50%;top:14px;transform:translateX(-50%);width:max-content;max-width:92%;text-align:center;background:rgba(43,33,24,.88);color:#fbf6ec;font-size:13px;padding:8px 14px;border-radius:12px;pointer-events:none;z-index:5;transition:opacity .5s}
+.empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;text-align:center;color:var(--dim);padding:20px}
+.empty.st{position:static;min-height:60vh}
+.spin1{width:34px;height:34px;border-radius:50%;border:4px solid #e0d3bd;border-top-color:var(--ink);animation:spin 1s linear infinite}
+/* はじめの画面・結果 */
+.over{position:fixed;inset:0;background:var(--bg);overflow-y:auto;display:none;z-index:10}
+.over.open{display:block}
+.rw{max-width:640px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom))}
+.rw h2{margin:0;font:700 28px/1.25 "Shippori Mincho",serif}
+.lead{margin:6px 0 14px;color:var(--dim)}
+.gl{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 20px}
+.gch{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--dim);cursor:pointer;font-size:14px}
+.gch.on{background:var(--ink);border-color:var(--ink);color:#fbf6ec;font-weight:700}
+.gch.on::before{content:"✓ "}
+.big{min-height:54px;padding:0 28px;border-radius:12px;border:0;background:var(--ink);color:#fbf6ec;font-weight:700;font-size:17px;cursor:pointer}
+.big:disabled{opacity:.4}
+.steps{margin:0 0 18px;padding-left:1.3em;color:var(--ink)}
+.steps li{margin:2px 0}
+.taste{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px}
+.taste span{font-size:13px;padding:3px 12px;border-radius:999px;background:var(--ink);color:#fbf6ec}
+.taste span.l{background:transparent;color:var(--dim);border:1px solid var(--line)}
+.rec{display:flex;gap:14px;padding:12px;margin:0 0 10px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.rec.top{border:2px solid var(--gold)}
+.rec .ci{flex:none;width:96px;height:96px;position:relative}
+.rec .ci img{width:96px;height:96px;object-fit:cover;border-radius:4px;box-shadow:0 6px 14px rgba(40,25,10,.25);display:block;background:#ddd}
+.pb{position:absolute;right:-6px;bottom:-6px;width:40px;height:40px;border-radius:50%;border:0;background:var(--card);box-shadow:0 4px 10px rgba(40,25,10,.3);display:grid;place-items:center;cursor:pointer;padding:0}
+.pb .ic{border-left-width:12px;border-top-width:8px;border-bottom-width:8px;margin-left:3px}
+.pb.on .ic{width:12px;height:14px;background:linear-gradient(90deg,var(--ink) 0 4px,transparent 4px 8px,var(--ink) 8px)}
+.rec .bd{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.why{font-size:12px;color:var(--red);font-weight:700;margin:0}
+.rec h3{margin:0;font:700 18px/1.3 "Shippori Mincho",serif}
+.rec .au{margin:0}
+h4{margin:24px 0 8px;font:700 16px "Zen Kaku Gothic New",sans-serif}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0 0}
+.row button{min-height:48px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:700;cursor:pointer}
+.row button.dark{background:var(--ink);color:#fbf6ec;border-color:var(--ink)}
+
+p.note{color:var(--dim);margin:20px 0 0;font-size:12px}
+@media(max-width:400px){header{gap:8px;padding-left:12px;padding-right:12px}header h1{font-size:17px;letter-spacing:.02em}.pill{padding:0 9px;font-size:12px}}
+@media(max-height:640px){.info h2{font-size:18px}.rb{width:54px;height:54px;font-size:23px}.lbl span{width:54px}.playb{width:54px;height:54px}}
+@media(prefers-reduced-motion:reduce){.cardx.fly,.cardx.snap,.bar i,.reveal{transition:none}.disc.spin{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>イントロ選曲</h1>
+  <div class="prog"><span id="pt">0 / 15</span><div class="bar"><i id="pb"></i></div></div>
+  <button class="pill" id="genres">ジャンル</button>
+  <button class="pill" id="see" disabled>おすすめ</button>
+</header>
+<main>
+  <div class="stack" id="stack" aria-live="polite"></div>
+  <div class="reveal" id="reveal" aria-live="polite"></div>
+  <div class="acts">
+    <button class="rb s" id="undo" aria-label="ひとつ戻す" disabled>↶</button>
+    <button class="rb no" id="bno" aria-label="いまいち">✕</button>
+    <button class="rb sp s" id="bsp" aria-label="すごく好き">★</button>
+    <button class="rb ok" id="bok" aria-label="好き">♥</button>
+  </div>
+  <div class="lbl" aria-hidden="true"><span class="s">戻す</span><span>いまいち</span><span class="s">すごく</span><span>好き</span></div>
+</main>
+<section class="over" id="start" aria-labelledby="st-h"><div class="rw">
+  <h2 id="st-h">曲名を伏せて、<br>耳だけで選ぶ。</h2>
+  <p class="lead">曲名もアーティストも見えないまま、最初の10秒だけ聴いて振り分けます。</p>
+  <ol class="steps">
+    <li>右へスワイプで「好き」、左で「いまいち」、上で「すごく好き」</li>
+    <li>振り分けると、その曲の正体がわかります</li>
+    <li>15曲で、あなた好みの曲をおすすめします</li>
+  </ol>
+  <h4>聴きたいジャンル</h4>
+  <div class="gl" id="gl"></div>
+  <button class="big" id="go">はじめる</button>
+  <p class="note">音が出ます。試聴・ジャケット・曲の情報は provided courtesy of iTunes.</p>
+</div></section>
+<section class="over" id="result" aria-live="polite"><div class="rw" id="rbody"></div></section>
+<script src="data/music-seeds.js"></script>
+<script src="js/music.js"></script>
+</body>
+</html>
