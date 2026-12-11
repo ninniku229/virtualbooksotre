@@ -1,7 +1,7 @@
 [
  {
   "genre": "邦ロック",
-  "color": "#8a3b2a",
+  "color": "#ff4d6d",
   "artists": [
    "サカナクション",
    "ASIAN KUNG-FU GENERATION",
@@ -17,7 +17,7 @@
  },
  {
   "genre": "J-POP",
-  "color": "#b0586e",
+  "color": "#ff4fd8",
   "artists": [
    "宇多田ヒカル",
    "椎名林檎",
@@ -33,7 +33,7 @@
  },
  {
   "genre": "シティポップ",
-  "color": "#3f6f8f",
+  "color": "#3fb8ff",
   "artists": [
    "山下達郎",
    "竹内まりや",
@@ -49,7 +49,7 @@
  },
  {
   "genre": "アジアのインディー",
-  "color": "#4f7a4a",
+  "color": "#5dffa8",
   "artists": [
    "Ngọt",
    "Sunset Rollercoaster",
@@ -65,7 +65,7 @@
  },
  {
   "genre": "洋楽ロック",
-  "color": "#5a4a7a",
+  "color": "#b388ff",
   "artists": [
    "Arctic Monkeys",
    "The Strokes",
@@ -81,7 +81,7 @@
  },
  {
   "genre": "ヒップホップ",
-  "color": "#7a5a28",
+  "color": "#ffc44d",
   "artists": [
    "Creepy Nuts",
    "PUNPEE",
@@ -97,7 +97,7 @@
  },
  {
   "genre": "エレクトロ・ハイパーポップ",
-  "color": "#2f7a7a",
+  "color": "#33e1ff",
   "artists": [
    "100 gecs",
    "Porter Robinson",

@@ -249,10 +249,14 @@ function prepNext() {
   if (!cur || nxt || nxtP) return;
   nxtP = pickNext(new Set([cur.id])).then(t => { nxtP = null; if (t && cur && t.id !== cur.id && !nxt) { nxt = t; const pre = new Audio(); pre.preload = 'metadata'; pre.src = t.prev; if (!stack.querySelector('.cardx.back') && cur) stack.prepend(makeCard(nxt, true)); } });
 }
+let loadSeq = 0;
 async function loadCur() {
+  const my = ++loadSeq;
   stack.innerHTML = '<div class="empty"><div class="spin1"></div>曲を探しています…</div>'; syncUI();
-  cur = await pickNext(); nxt = null; render();
-  if (cur) { play(cur); prepNext(); }
+  const t = await pickNext();
+  if (my !== loadSeq) return; // あとから始まった読み込みがあれば、そちらを使う
+  cur = t; nxt = null; render();
+  if (cur) { if (!revealing) play(cur); prepNext(); }
 }
 function syncUI() {
   const n = hist.length;
@@ -260,20 +264,36 @@ function syncUI() {
   $('pb').style.width = Math.min(100, n / goal * 100) + '%';
   $('see').disabled = n < MIN_SEE;
   $('undo').disabled = !n || !TRACKS.has((hist[n - 1] || {}).id);
-  ['bno', 'bok', 'bsp'].forEach(id => $(id).disabled = !cur);
+  ['bno', 'bok', 'bsp'].forEach(id => $(id).disabled = !cur || revealing);
 }
 
-// 振り分けたあと、今の曲の正体を下に出す
+// 振り分けたら、その曲の正体（ジャケット・曲名・アーティスト）を見せる。
+// 正体を見ている間は同じ曲がそのまま流れ続け、「次の曲へ」を押すまで次の曲は鳴らさない（曲名と音がズレないように）
 const VERD = {like: ['♥', '好き'], nope: ['✕', 'いまいち'], super: ['★', 'すごく好き']};
+let revealing = false;
 function reveal(t, v) {
-  const r = $('reveal');
-  r.innerHTML = `<img src="${esc(t.art)}" alt="" referrerpolicy="no-referrer"><div class="rv"><span class="vd ${v}">${VERD[v][0]} ${VERD[v][1]}</span><b>${esc(t.t)}</b><span>${esc(t.a)}${t.year ? `・${esc(t.year)}年` : ''}</span></div>${badge(t)}`;
-  r.classList.remove('show'); void r.offsetWidth; r.classList.add('show');
+  const r = $('reveal'), last = hist.length >= goal;
+  r.innerHTML = `<div class="rvbox"><p class="vd ${v}">${VERD[v][0]} ${VERD[v][1]}</p>
+    <div class="jk"><img src="${esc(t.art)}" alt="${esc(t.t)}のジャケット" referrerpolicy="no-referrer"></div>
+    <p class="rk">いま聴いていたのは</p><h3>${esc(t.t)}</h3><p class="ra">${esc(t.a)}${t.year ? `・${esc(t.year)}年` : ''}</p>
+    <div class="rbt">${badge(t)}<button class="nextb" id="nextb">${last ? 'おすすめを見る' : '次の曲へ'} ▶</button></div>
+    <span class="cr">${COURTESY}</span></div>`;
+  r.classList.add('show'); revealing = true; syncUI();
+  $('nextb').onclick = advance;
+  // 同じ曲を続けて流す（試聴の終わりまで）。10秒で止まっていたら続きから
+  if (au.src && au.src === new URL(t.prev, location.href).href) { playing = t.id; au.dataset.limit = 30; au.volume = 1; const pr = au.play(); if (pr) pr.catch(() => {}); syncPlay(); }
+}
+function hideReveal() { $('reveal').classList.remove('show'); revealing = false; syncUI(); }
+function advance() {
+  if (!revealing) return;
+  hideReveal(); stop();
+  if (hist.length === goal && !$('result').classList.contains('open')) { showResult(true); return; }
+  if (cur) play(cur); else loadCur(); // 「次の曲へ」を押したこの操作の中で鳴らす（スマホの自動再生対策）
 }
 
 let busy = false;
 function decide(v) {
-  if (!cur || busy) return;
+  if (!cur || busy || revealing) return;
   const el = stack.querySelector('.cardx:not(.back)'); busy = true;
   const dx = v === 'like' ? 1 : v === 'nope' ? -1 : 0, dy = v === 'super' ? -1 : 0;
   if (el) {
@@ -283,21 +303,19 @@ function decide(v) {
     el.style.opacity = 0;
   }
   const t = cur;
-  hist.push({id: t.id, v, a: t.seed, g: t.genre}); save(); hideHint(); reveal(t, v);
-  // 次の曲はこのタップの中で鳴らし始める（スマホで自動再生が止められないように）
+  hist.push({id: t.id, v, a: t.seed, g: t.genre}); save(); hideHint();
   const next = nxt && !seen().has(nxt.id) ? nxt : null;
-  if (next && hist.length !== goal) play(next); else stop();
-  setTimeout(async () => {
-    busy = false; cur = null; nxt = null;
-    if (hist.length === goal) { cur = next; render(); showResult(true); if (cur) prepNext(); return; }
-    if (next) { cur = next; render(); prepNext(); } else loadCur();
+  reveal(t, v);
+  setTimeout(() => {
+    busy = false; cur = next; nxt = null; render();
+    if (cur) prepNext(); else loadCur();
   }, 260);
 }
 function undo() {
   if (!hist.length || busy) return;
   const t = TRACKS.get(hist[hist.length - 1].id); if (!t) return;
-  hist.pop(); save();
-  nxt = cur; cur = t; render(); play(cur); $('reveal').classList.remove('show');
+  hist.pop(); save(); hideReveal();
+  nxt = cur; cur = t; render(); play(cur);
 }
 
 // 指・マウスでスワイプ（スワイプ書店と同じ動き）。動かさずにタップしたら再生/停止
@@ -359,7 +377,7 @@ async function showResult(done) {
     <p class="note">試聴・ジャケット・曲の情報は ${COURTESY}. 試聴は30秒までの宣伝用の音源で、曲によっては頭からではなく途中から始まります。<br>振り分けの記録はこの端末の中にだけ保存しています。</p>`;
   $('more10').onclick = () => { goal = Math.max(goal, hist.length) + 10; save(); closeResult(); };
   $('back').onclick = closeResult;
-  $('reset').onclick = () => { hist = []; goal = GOAL; save(); cur = nxt = null; $('reveal').classList.remove('show'); closeResult(); openStart(); };
+  $('reset').onclick = () => { hist = []; goal = GOAL; save(); cur = nxt = null; hideReveal(); closeResult(); openStart(); };
 }
 function closeResult() {
   $('result').classList.remove('open'); stop();
@@ -379,10 +397,11 @@ $('bok').onclick = () => decide('like');
 $('bno').onclick = () => decide('nope');
 $('bsp').onclick = () => decide('super');
 $('undo').onclick = undo;
-$('see').onclick = () => showResult(hist.length >= goal);
+$('see').onclick = () => { hideReveal(); showResult(hist.length >= goal); };
 addEventListener('keydown', e => {
   if ($('start').classList.contains('open')) return;
   if ($('result').classList.contains('open')) { if (e.key === 'Escape') closeResult(); return; }
+  if (revealing) { if (['Enter', ' ', 'ArrowRight', 'ArrowLeft', 'ArrowUp'].includes(e.key)) { e.preventDefault(); advance(); } else if (e.key === 'z' || e.key === 'Backspace') undo(); return; }
   if (e.key === 'ArrowRight') decide('like'); else if (e.key === 'ArrowLeft') decide('nope'); else if (e.key === 'ArrowUp') { e.preventDefault(); decide('super'); }
   else if (e.key === ' ') { e.preventDefault(); if (cur) toggle(cur); } else if (e.key === 'z' || e.key === 'Backspace') undo();
 });
