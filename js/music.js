@@ -1,6 +1,6 @@
 // イントロ選曲（music.html）
-// 曲名もアーティスト名も伏せたまま、試聴の最初の数秒だけで「好き / いまいち / すごく好き」を振り分ける。
-// 振り分けた直後に正体（ジャケット・曲名・アーティスト）を見せ、15曲でおすすめの曲を出す。
+// ジャケット・曲名・アーティストを見ながら試聴の最初の数秒を聴いて「好き / いまいち / すごく好き」を振り分ける。
+// 振り分けるとすぐ次の曲が流れる（テンポよくスワイプできるように）。15曲でおすすめの曲を出す。
 // 曲は決まった一覧を使わず、ランダムな検索語で iTunes を検索した結果からランダムに出す（好みはおすすめにだけ使う）。
 // 曲の情報は自サイトの中継 /api/songs（iTunes Search API を呼んで結果をCDNに1日おぼえる）から取る。
 // 中継に届かないときだけ、ブラウザから iTunes を直接呼ぶ（JSONP）。ライブラリなし。
@@ -237,20 +237,20 @@ let cur = null, nxt = null, nxtP = null;
 const badge = (t, label = 'Apple Musicで聴く') => `<a class="am" href="${esc(t.url)}" target="_blank" rel="noopener">${label} ›</a>`;
 function cardHTML(t) {
   return `<div class="cv" style="--c:${esc(genreColor(t.genre))}">
-      <div class="disc"><span class="lab">？</span></div>
+      <div class="sleeve"><div class="disc"><span class="lab"></span></div><img class="jacket" src="${esc(t.art)}" alt="${esc(t.t)}のジャケット" referrerpolicy="no-referrer" draggable="false"></div>
       <button class="playb" data-play="${esc(t.id)}" aria-label="もう一度聴く"><span class="ring"><i></i></span><span class="ic"></span></button>
     </div>
     <div class="info">
-      <h2>この曲、どう？</h2>
-      <div class="au">曲名とアーティストは振り分けたあとに出ます</div>
+      <h2>${esc(t.t)}</h2>
+      <div class="au">${esc(t.a)}${t.year ? `・${esc(t.year)}年` : ''}</div>
       <span class="tag">${esc(t.genre)}</span>
-      <div class="meta"><span class="cr">${COURTESY}</span>${badge(t, 'Apple Musicで見る')}</div>
+      <div class="meta"><span class="cr">${COURTESY}</span>${badge(t)}</div>
     </div>
     <div class="stamp like">好き</div><div class="stamp nope">いまいち</div><div class="stamp super">すごく好き</div>`;
 }
 function makeCard(t, back) {
   const el = document.createElement('article'); el.className = 'cardx' + (back ? ' back' : ''); el.innerHTML = cardHTML(t); el.dataset.id = t.id;
-  el.setAttribute('aria-label', `${t.genre}の曲（曲名は伏せています）`);
+  el.setAttribute('aria-label', `${t.t}（${t.a}）`);
   return el;
 }
 function render() {
@@ -276,7 +276,7 @@ async function loadCur() {
   const t = await pickNext();
   if (my !== loadSeq) return; // あとから始まった読み込みがあれば、そちらを使う
   cur = t; nxt = null; render();
-  if (cur) { if (!revealing) play(cur); prepNext(); }
+  if (cur) { play(cur); prepNext(); }
 }
 function syncUI() {
   const n = hist.length;
@@ -284,41 +284,13 @@ function syncUI() {
   $('pb').style.width = Math.min(100, n / goal * 100) + '%';
   $('see').disabled = n < MIN_SEE;
   $('undo').disabled = !n || !TRACKS.has((hist[n - 1] || {}).id);
-  ['bno', 'bok', 'bsp'].forEach(id => $(id).disabled = !cur || revealing);
-}
-
-// 振り分けたら、その曲の正体（ジャケット・曲名・アーティスト）を見せる。
-// 正体を見ている間は同じ曲がそのまま流れ続け（曲名と音がズレないように）、少しすると自動で次の曲へ進む。
-// 画面のどこかをタップすればすぐ次へ。「もう少し聴く」で自動で進むのを止められる
-const VERD = {like: ['♥', '好き'], nope: ['✕', 'いまいち'], super: ['★', 'すごく好き']};
-const REVEAL_MS = 2200;
-let revealing = false, revealTimer = 0;
-function reveal(t, v) {
-  const r = $('reveal'), last = hist.length >= goal;
-  r.innerHTML = `<div class="rvbox"><p class="vd ${v}">${VERD[v][0]} ${VERD[v][1]}</p>
-    <div class="jk"><img src="${esc(t.art)}" alt="${esc(t.t)}のジャケット" referrerpolicy="no-referrer"></div>
-    <p class="rk">いま聴いていたのは</p><h3>${esc(t.t)}</h3><p class="ra">${esc(t.a)}${t.year ? `・${esc(t.year)}年` : ''}</p>
-    <div class="rbt"><button class="nextb count" id="nextb" style="--d:${REVEAL_MS}ms">${last ? 'おすすめを見る' : '次の曲へ'} ▶</button><button class="holdb" id="holdb">もう少し聴く</button></div>
-    <div class="rbt">${badge(t)}<span class="cr">${COURTESY}</span></div></div>`;
-  r.classList.add('show'); revealing = true; syncUI();
-  clearTimeout(revealTimer); revealTimer = setTimeout(advance, REVEAL_MS);
-  $('nextb').onclick = e => { e.stopPropagation(); advance(); };
-  $('holdb').onclick = e => { e.stopPropagation(); clearTimeout(revealTimer); $('nextb').classList.remove('count'); e.currentTarget.remove(); };
-  r.onclick = e => { if (!e.target.closest('a,button')) advance(); };
-  // 同じ曲を続けて流す（試聴の終わりまで）。10秒で止まっていたら続きから
-  if (au.src && au.src === new URL(t.prev, location.href).href) { playing = t.id; au.dataset.limit = 30; au.volume = 1; const pr = au.play(); if (pr) pr.catch(() => {}); syncPlay(); }
-}
-function hideReveal() { clearTimeout(revealTimer); $('reveal').classList.remove('show'); revealing = false; syncUI(); }
-function advance() {
-  if (!revealing) return;
-  hideReveal(); stop();
-  if (hist.length === goal && !$('result').classList.contains('open')) { showResult(true); return; }
-  if (cur) { play(cur); if (nxt) preloadAudio(nxt); } else loadCur(); // 「はじめる」で音を有効にしてあるので、自動で進んだときも鳴る
+  ['bno', 'bok', 'bsp'].forEach(id => $(id).disabled = !cur);
 }
 
 let busy = false;
+// 振り分けたら、すぐ次の曲を鳴らす（スワイプの操作の中で鳴らすとスマホでも止められない。次の曲は先に読み込んである）
 function decide(v) {
-  if (!cur || busy || revealing) return;
+  if (!cur || busy) return;
   const el = stack.querySelector('.cardx:not(.back)'); busy = true;
   const dx = v === 'like' ? 1 : v === 'nope' ? -1 : 0, dy = v === 'super' ? -1 : 0;
   if (el) {
@@ -329,17 +301,18 @@ function decide(v) {
   }
   const t = cur;
   hist.push({id: t.id, v, a: t.a, ai: t.ai, g: t.genre}); save(); hideHint();
-  const next = nxt && !seen().has(nxt.id) ? nxt : null;
-  reveal(t, v);
+  const next = nxt && !seen().has(nxt.id) ? nxt : null, done = hist.length === goal;
+  if (next && !done) play(next); else stop();
   setTimeout(() => {
     busy = false; cur = next; nxt = null; render();
+    if (done) { showResult(true); return; } // 目標の曲数に届いたらおすすめへ（閉じたら続きの曲から鳴る）
     if (cur) prepNext(); else loadCur();
   }, 260);
 }
 function undo() {
   if (!hist.length || busy) return;
   const t = TRACKS.get(hist[hist.length - 1].id); if (!t) return;
-  hist.pop(); save(); hideReveal();
+  hist.pop(); save();
   nxt = cur; cur = t; render(); play(cur);
 }
 
@@ -402,7 +375,7 @@ async function showResult(done) {
     <p class="note">試聴・ジャケット・曲の情報は ${COURTESY}. 試聴は30秒までの宣伝用の音源で、曲によっては頭からではなく途中から始まります。<br>振り分けの記録はこの端末の中にだけ保存しています。</p>`;
   $('more10').onclick = () => { goal = Math.max(goal, hist.length) + 10; save(); closeResult(); };
   $('back').onclick = closeResult;
-  $('reset').onclick = () => { hist = []; goal = GOAL; save(); cur = nxt = null; hideReveal(); closeResult(); openStart(); };
+  $('reset').onclick = () => { hist = []; goal = GOAL; save(); cur = nxt = null; closeResult(); openStart(); };
 }
 function closeResult() {
   $('result').classList.remove('open'); stop();
@@ -422,11 +395,10 @@ $('bok').onclick = () => decide('like');
 $('bno').onclick = () => decide('nope');
 $('bsp').onclick = () => decide('super');
 $('undo').onclick = undo;
-$('see').onclick = () => { hideReveal(); showResult(hist.length >= goal); };
+$('see').onclick = () => showResult(hist.length >= goal);
 addEventListener('keydown', e => {
   if ($('start').classList.contains('open')) return;
   if ($('result').classList.contains('open')) { if (e.key === 'Escape') closeResult(); return; }
-  if (revealing) { if (['Enter', ' ', 'ArrowRight', 'ArrowLeft', 'ArrowUp'].includes(e.key)) { e.preventDefault(); advance(); } else if (e.key === 'z' || e.key === 'Backspace') undo(); return; }
   if (e.key === 'ArrowRight') decide('like'); else if (e.key === 'ArrowLeft') decide('nope'); else if (e.key === 'ArrowUp') { e.preventDefault(); decide('super'); }
   else if (e.key === ' ') { e.preventDefault(); if (cur) toggle(cur); } else if (e.key === 'z' || e.key === 'Backspace') undo();
 });
