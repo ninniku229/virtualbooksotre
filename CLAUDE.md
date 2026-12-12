@@ -1,4 +1,7 @@
-# こもれび書店 — Claude Code 向けメモ
+# スワイプ書店（旧こもれび書店） — Claude Code 向けメモ
+
+- 2026-12-07 からトップ（`index.html`）は**スワイプ版「スワイプ書店」**（2026-12-07にこもれび書店から改名）: 本を1冊ずつ「気になる(右)/いまいち(左)/すごく(上)」で振り分け、20冊（＋10冊ずつ追加可、5冊から途中結果）で好みの本をおすすめする。本体は `js/swipe.js`（ライブラリなし。ジャンルの好み＋タイトル・紹介文の2文字組の近さ＋著者で点数。記録は localStorage `komorebi-swipe` だけ）。データは `data/books.js` をそのまま使う。購入リンクは config.js のアソシエイトID付きAmazon（楽天データなら楽天）、`rel="sponsored"` と開示文を結果画面に表示。
+- 以前の3Dのお店は `shop.html` に移した（リンクはしていない。以下の3D関係のメモはこのページの話）。
 
 - ビルド不要の静的サイト（three.js r128 を CDN から読み込み）＋ Vercel Function 1つ（`api/cover.js`、楽天の表紙画像を同一オリジンで中継しWebGLテクスチャに使う）。Vercel で `main` を自動公開。
 - 棚データは `data/books.js`（`window.SHOP_SOURCE`, `window.SHOP_BOOKS`）と `data/ranking.js`（`window.SHOP_RANKING`、本オブジェクトの配列。旧形式のタイトル文字列も可）。GitHub Actions（`.github/workflows/update-books.yml`、毎朝6時JSTと `data/picks.json` 変更時）が `scripts/update-books.mjs` で生成してコミットする。手で編集しない。楽天のSecretsがあれば楽天モード（書籍検索API sort=sales、棚は `scripts/shelves.mjs`）、なければ話題の本モード（`data/picks.json` のISBN→openBD＋Google ブックスで書誌・書影、Amazonへ ISBN-10 の /dp/ リンク。残りは openBD coverage の後ろから新刊を集めCコードで17の棚（日本の小説・海外の小説・エッセイ詩歌・文庫・新書・ビジネス・自己啓発・人文・歴史・社会・科学医学・IT・芸術・暮らし料理・趣味旅・語学・絵本児童書。大型書店の売場の粒度を参考）に分けて合計約1000冊、週1で作り直し `cache/filler.json`）。picks.json の shelves の名前も同じ17の名前にする。冊数は `scripts/shelves.mjs` の count。表紙の色は `cache/colors.json` にキャッシュ。

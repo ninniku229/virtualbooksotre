@@ -54,7 +54,7 @@ textarea{width:100%;height:220px;font:12px/1.5 ui-monospace,monospace;border:1px
   <button class="btn" id="preview">お店でプレビュー</button>
   <button class="btn" id="copy">設定の文章をコピー</button>
   <button class="btn sub" id="loadDraft" hidden>前回の下書きを読み込む</button>
-  <a class="btn sub" href="index.html">お店に戻る</a>
+  <a class="btn sub" href="shop.html">3Dのお店に戻る</a>
 </div>
 </main>
 
@@ -142,7 +142,7 @@ document.addEventListener('click', e => {
   if (!e.target.classList.contains('reset')) return;
   const ti = +e.target.closest('section.card').dataset.t, conf = update(); conf[TABLES[ti].name] = {books: [], pops: {}}; render(conf);
 });
-$('preview').addEventListener('click', () => { localStorage.setItem(KEY, JSON.stringify(update())); window.open('index.html?hiraoki=preview', '_blank'); $('msg').textContent = '新しいタブでプレビューを開きました（この端末だけの表示です）'; });
+$('preview').addEventListener('click', () => { localStorage.setItem(KEY, JSON.stringify(update())); window.open('shop.html?hiraoki=preview', '_blank'); $('msg').textContent = '新しいタブでプレビューを開きました（この端末だけの表示です）'; });
 $('copy').addEventListener('click', () => { const t = $('out').value; localStorage.setItem(KEY, JSON.stringify(update()));
   (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => $('msg').textContent = 'コピーしました。GitHubの編集画面に貼り付けてください', () => { $('out').select(); document.execCommand('copy'); $('msg').textContent = 'コピーしました'; }); });
 if (localStorage.getItem(KEY)) { $('loadDraft').hidden = false; $('loadDraft').addEventListener('click', () => { try { render(JSON.parse(localStorage.getItem(KEY))); $('msg').textContent = '前回の下書きを読み込みました'; } catch (e) {} }); }
