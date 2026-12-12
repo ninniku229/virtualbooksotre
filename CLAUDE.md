@@ -8,14 +8,12 @@
 - アソシエイトIDは `js/config.js` の `associateTag` の1か所だけ。
 - 全アフィリエイトリンクに `rel="sponsored"` と開示文を保つ。ランキングは楽天データのときだけ「売れ筋」と表示し、手入力のときは「店主おすすめ」と表示する。
 - 試し読み・気分診断・POPは `js/extras.js`（`app.js` の `window.KOMOREBI` フック経由）。データは `data/pop.js` / `data/mood.js` / `data/tachiyomi-list.js`。`data/tachiyomi.js` は Actions（update-tachiyomi.yml）が青空文庫から自動生成するので手で直さない。試し読み本文は著作権の切れた青空文庫作品だけにする。
-- ほかのお客さんの表示は `js/visitors.js`（`window.SHOP3D` フック経由、Ably）。鍵は Vercel の環境変数 `ABLY_API_KEY` だけに置き、ブラウザには `api/visitors-token.js` の短時間トークンだけを渡す。送るのは位置と向きのみ（名前・チャット・保存なし）。設定手順は `SETUP-visitors.md`。
-- 季節の棚 `js/season.js`（`data/events.js`、`?season=MM-DD` で確認）、BGM・環境音 `js/sound.js`（Web Audioで生成。録音素材は使わない）、SNSシェア `js/share.js`（`?book=タイトル` で本を開く）。どれも `window.KOMOREBI` フック経由。
-- 手に取った本の共有も `js/visitors.js`（Ablyで本のタイトルだけ送る。店内の本と一致したときだけ表示）。「今日のお店」は `js/stats.js` + `api/stats.js`（Upstash Redis。環境変数 KV_REST_API_URL / KV_REST_API_TOKEN、未設定ならボタン非表示）。
+- 季節の棚 `js/season.js`（`data/events.js`、`?season=MM-DD` で確認）、BGM・環境音 `js/sound.js`（Web Audioで生成。録音素材は使わない）。どれも `window.KOMOREBI` フック経由。
 - 平台の本とPOPの店主設定は `data/hiraoki.js`（空ならapp.jsの決まった本＝今のまま）。店主は `hiraoki.html` で選んで文章を貼る。`?hiraoki=preview` で下書き確認。平台は「おすすめの平台」1つ（古い「ラウンジの平台」の設定も読む）。名前と冊数を変えたら hiraoki.html の TABLES も直す。
 - 店はワンフロアの小さな純喫茶風（x-7〜7・z-9〜9、天井3.3m、入口は南。2F・3F・探検の部屋は2026-12に廃止。FH/F3/H3 は互換のため名前だけ残す）。平積みは3台だけ: おすすめの平台（app.js、hiraoki）・セール（sale.js）・CD（cds.js）。置き場所は `app.js` の `PLACES`（季節の飾り棚・試し読みコーナー・レコードプレーヤーも）で、各JSは `A.PLACES` を見る。平台を増やさない（オーナーの希望）。
 - ズーム: PCはホイール/トラックパッドのピンチ/＋−キー、スマホは2本指ピンチ、右の＋−ボタン（`app.js` の `setZoom`、画角を狭める。最大4倍。`goShelf`/入口へで戻る）。
 - CD: `js/cds.js` + `data/cds.js`（`kind:'cd'` でパネル文言とリンク先がAmazonミュージック検索 `i=popular` に切り替わる）。ジャケットは自動生成のイメージで、実物のジャケット画像は使わない。
 - オーナーは日本語話者で非エンジニア寄り。変更内容は日本語で短く説明する。
-- 無料枠ガード: 上限は `api/_lib.js` の `LIMITS` に集約（Ably月400人・月350万/日12万メッセージ・1部屋12人×20部屋、Upstash 1日1万コマンド）。しおり機能は2026-12に廃止（重さ対策・オーナー了承）。Upstash呼び出しは必ず `_lib.js` の `redis()` を通して日次の予算に数える。上限時はブラウザが「ひとり見学」になる。オーナーは「絶対に無料枠を超えたくない」方針。
+- オンラインで他の人とつながる機能（ほかのお客さんの表示・手に取った本の共有・今日のお店の集計・しおり・SNSシェア）は2026-12-12に全部削除した（オーナー指示）。Ably／Upstashは使わない。再び足さない。
 - スマホ表示は `css/mobile.css`（index.html の最後で読み、各JSが足したCSSより優先）。縦向き600px以下は店名+フロアの1段目、右上ボタンは2段目から折り返し。スマホは真ん中の印を本に向けるとタイトル表示（app.js `aimCheck`）、タップは周囲24pxまで拾う（`pickNear`）、縦長は画角58。
 - Kindleセール・新刊の平台は `js/sale.js` + `data/sale.js`（平積み②、真ん中の平台の左。PLACES.sale）。セール会場・店主が選んだセール本（ASIN・終了日・店主のひとこと）・新着ジャンルを書く。日付は日本時間で判定し期限切れは自動で外れる（`?sale=YYYY-MM-DD` で確認）。価格は表示しない（PA-API以外の価格表示は不可）。紹介文は店主自身の言葉にする（2026-04の規約改定で独自コメント必須）。Amazonのページを自動で読み取る（スクレイピング）仕組みは作らない。
