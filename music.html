@@ -78,7 +78,11 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;padding:4px 16
 .rvbox h3{margin:2px 0 0;font:900 22px/1.3 "Zen Kaku Gothic New",sans-serif;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ra{margin:2px 0 12px;color:#d9ccf2;font-size:14px}
 .rbt{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center;margin-bottom:8px}
-.nextb{min-height:46px;padding:0 22px;border-radius:999px;border:0;background:var(--pink);color:#1a0714;font-weight:900;cursor:pointer;box-shadow:var(--glow-p)}
+.nextb{position:relative;overflow:hidden;min-height:46px;padding:0 22px;border-radius:999px;border:0;background:var(--pink);color:#1a0714;font-weight:900;cursor:pointer;box-shadow:var(--glow-p)}
+.nextb.count::after{content:"";position:absolute;left:0;bottom:0;height:4px;width:0;background:#fff;animation:cnt var(--d,2s) linear forwards}
+@keyframes cnt{to{width:100%}}
+.holdb{min-height:46px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--dim);font-weight:700;cursor:pointer}
+.rvbox .rbt+.rbt{margin-top:4px}
 .acts{display:flex;gap:18px;justify-content:center;align-items:center;padding:0 0 4px}
 .rb{width:62px;height:62px;border-radius:50%;border:2px solid currentColor;background:rgba(20,14,32,.9);font-size:26px;cursor:pointer;display:grid;place-items:center;line-height:1;box-shadow:0 0 14px color-mix(in srgb,currentColor 45%,transparent),inset 0 0 10px color-mix(in srgb,currentColor 25%,transparent);text-shadow:0 0 8px currentColor}
 .rb.s{width:46px;height:46px;font-size:19px}
@@ -154,7 +158,7 @@ p.note{color:var(--dim);margin:20px 0 0;font-size:12px}
     <li>振り分けると、その曲の正体がわかります</li>
     <li>15曲で、あなた好みの曲をおすすめします</li>
   </ol>
-  <p class="lead">邦ロックからシティポップ、洋楽、ヒップホップまで、ジャンルはランダムに出てきます。</p>
+  <p class="lead">曲は iTunes の曲の中からランダムに選びます。ジャンルもアーティストも、何が出るかはお楽しみです。</p>
   <button class="big" id="go" disabled>はじめる</button>
   <p class="note">音が出ます。試聴・ジャケット・曲の情報は provided courtesy of iTunes.</p>
 </div></section>
