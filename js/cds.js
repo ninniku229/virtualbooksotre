@@ -89,8 +89,5 @@
         <p style="margin:18px 0 4px;font-weight:700">ジャンルから探す</p><div class="acts">${GENRES.map(g => `<button class="sbtn" data-cdg="${esc(g)}">${esc(g)}</button>`).join('')}</div><ul class="res" id="cdg"></ul><p class="disc">${esc(A.DISC)}</p>`);
       A.$('mbody').querySelectorAll('[data-cdg]').forEach(b => b.addEventListener('click', () => { A.$('cdg').innerHTML = CDS.filter(c => c.genre === b.dataset.cdg).map(row).join(''); }));
     }
-
-    // CDのパネルでは「この本をシェア」を隠す（シェアは本だけ）
-    K.panelHooks.push(b => { const s = document.getElementById('pshare'); if (s) s.style.display = b && b.kind === 'cd' ? 'none' : ''; });
   });
 })();
