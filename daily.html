@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>きょうの1曲｜毎日ひとつのお題に、1曲で答える</title>
+<meta name="description" content="毎日ひとつのお題に1曲で答える。答えるまで、みんなの答えは見えない。#きょうの1曲">
+<meta property="og:title" content="きょうの1曲">
+<meta property="og:description" content="毎日ひとつのお題に1曲で答える。答えるまで、みんなの答えは見えない。">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#0d0b16; --card:#181425; --card2:#211b33; --line:#2f2846; --text:#f6f3ff; --muted:#9d96b8; --accent:#ff5c7a; --accent2:#ffcf5c; --ok:#6ee7b7; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--bg); color:var(--text); font-family:"Zen Kaku Gothic New",system-ui,sans-serif; -webkit-text-size-adjust:100%; }
+  .wrap { max-width:560px; margin:0 auto; padding:14px 16px calc(40px + env(safe-area-inset-bottom)); }
+  header { display:flex; align-items:center; justify-content:space-between; padding:6px 0 12px; }
+  .logo { font-family:"Dela Gothic One",sans-serif; font-size:22px; letter-spacing:.03em; }
+  .logo span { color:var(--accent); }
+  .streak { font-size:13px; font-weight:700; color:var(--accent2); background:#2a2238; padding:6px 10px; border-radius:999px; display:none; }
+  .streak.show { display:inline-block; }
+  .demo { background:#2b2440; border:1px dashed #5b4d86; color:#d9d2f5; font-size:12px; border-radius:10px; padding:8px 10px; margin-bottom:12px; display:none; line-height:1.6; }
+  .demo.show { display:block; }
+
+  .prompt { position:relative; overflow:hidden; border-radius:20px; padding:22px 20px 18px; background:linear-gradient(140deg,#3a1d5c 0%,#7a2257 55%,#d14a4a 100%); box-shadow:0 14px 40px rgba(122,34,87,.35); }
+  .prompt::after { content:""; position:absolute; right:-40px; top:-40px; width:180px; height:180px; border-radius:50%; background:rgba(255,255,255,.08); }
+  .p-date { font-size:13px; font-weight:700; opacity:.85; }
+  .p-title { font-family:"Dela Gothic One",sans-serif; font-size:32px; line-height:1.25; margin:10px 0 14px; word-break:keep-all; overflow-wrap:anywhere; }
+  .p-meta { display:flex; justify-content:space-between; font-size:13px; font-weight:700; opacity:.9; gap:8px; flex-wrap:wrap; }
+  .count b { font-size:18px; }
+
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px; margin-top:14px; }
+  .card h2 { font-size:15px; margin:0 0 12px; }
+  label.lb { display:block; font-weight:700; font-size:13px; margin:0 0 6px; color:#d8d2ee; }
+  .opt { color:var(--muted); font-weight:500; font-size:12px; margin-left:4px; }
+  input[type=text] { width:100%; background:#0f0c1a; color:var(--text); border:1px solid var(--line); border-radius:12px; padding:12px; font:inherit; font-size:16px; margin-bottom:12px; }
+  input[type=text]:focus { outline:2px solid var(--accent); border-color:transparent; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  button { font:inherit; cursor:pointer; border:0; }
+  .btn { width:100%; border-radius:999px; padding:15px 18px; font-weight:900; font-size:16px; background:var(--accent); color:#fff; }
+  .btn:disabled { opacity:.5; }
+  .btn-x { background:#fff; color:#000; }
+  .btn-sub { background:transparent; color:var(--text); border:1px solid var(--line); }
+  .note { color:var(--muted); font-size:12px; text-align:center; margin:10px 0 0; }
+
+  .locked { position:relative; margin-top:14px; }
+  .locked .fake { filter:blur(7px); opacity:.6; pointer-events:none; user-select:none; }
+  .locked .lockmsg { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; font-weight:900; font-size:15px; gap:4px; }
+  .locked .lockmsg small { font-weight:500; color:var(--muted); font-size:12px; }
+
+  .result { text-align:center; }
+  .r-label { display:inline-block; font-size:12px; font-weight:900; letter-spacing:.06em; padding:5px 12px; border-radius:999px; background:#2a2238; color:var(--accent2); }
+  .r-song { font-family:"Dela Gothic One",sans-serif; font-size:26px; margin:12px 0 2px; line-height:1.3; overflow-wrap:anywhere; }
+  .r-artist { color:#d8d2ee; font-weight:700; }
+  .r-match { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:16px 0; }
+  .r-match div { background:var(--card2); border-radius:12px; padding:10px 6px; }
+  .r-match b { display:block; font-family:"Dela Gothic One",sans-serif; font-size:26px; }
+  .r-match span { font-size:12px; color:var(--muted); }
+  .r-verdict { font-weight:900; font-size:17px; margin:0 0 14px; }
+  .shareRow { display:grid; grid-template-columns:2fr 1fr; gap:10px; }
+
+  .rank li { list-style:none; display:grid; grid-template-columns:26px 1fr auto; align-items:center; gap:8px; padding:7px 0; }
+  .rank ol { margin:0; padding:0; }
+  .rank .no { font-family:"Dela Gothic One",sans-serif; color:var(--accent2); text-align:center; }
+  .rank .tt { min-width:0; }
+  .rank .tt b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .rank .tt span { color:var(--muted); font-size:12px; }
+  .rank .bar { height:5px; border-radius:3px; background:linear-gradient(90deg,var(--accent),var(--accent2)); margin-top:5px; }
+  .rank .n { font-weight:900; font-size:13px; color:#d8d2ee; }
+
+  .tabs { display:flex; gap:6px; margin-bottom:10px; }
+  .tabs button { flex:1; background:#0f0c1a; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:8px; font-size:13px; font-weight:700; }
+  .tabs button.on { background:var(--text); color:#111; border-color:var(--text); }
+  .ans { padding:12px 0; border-top:1px solid var(--line); }
+  .ans:first-child { border-top:0; }
+  .ans .s { font-weight:900; overflow-wrap:anywhere; }
+  .ans .s small { font-weight:700; color:#cfc8e8; }
+  .ans .c { margin:5px 0 0; font-size:14px; color:#e9e4fb; overflow-wrap:anywhere; }
+  .ans .f { display:flex; align-items:center; justify-content:space-between; margin-top:8px; font-size:12px; color:var(--muted); gap:8px; }
+  .ans .acts { display:flex; gap:6px; }
+  .chip { background:#251f38; color:var(--text); border-radius:999px; padding:6px 11px; font-size:12px; font-weight:700; text-decoration:none; display:inline-flex; gap:4px; align-items:center; }
+  .chip.on { background:var(--accent); }
+  .mine { background:rgba(255,92,122,.08); border-radius:12px; padding:12px; border-top:0; margin-bottom:4px; }
+  .same { color:var(--accent2); font-weight:900; font-size:11px; margin-left:6px; }
+  .empty { color:var(--muted); font-size:14px; text-align:center; padding:14px 0; }
+  .yest { font-size:13px; color:#d8d2ee; line-height:1.7; }
+  .yest b { color:var(--text); }
+  footer { color:var(--muted); font-size:11px; text-align:center; margin-top:24px; line-height:1.8; }
+  .toast { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom)); transform:translateX(-50%) translateY(20px); opacity:0;
+    background:#fff; color:#111; padding:10px 16px; border-radius:999px; font-size:13px; font-weight:700; transition:.25s; pointer-events:none; max-width:90vw; text-align:center; z-index:9; }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">きょうの<span>1</span>曲</div>
+    <div class="streak" id="streak"></div>
+  </header>
+
+  <div class="demo" id="demo">いまは保存先につながっていないので、デモ表示です。あなたの答えはこの端末にだけ保存され、みんなの答えは例です。</div>
+
+  <section class="prompt">
+    <div class="p-date" id="pDate"></div>
+    <div class="p-title" id="pTitle"></div>
+    <div class="p-meta"><span class="count" id="pCount"></span><span id="pNext"></span></div>
+  </section>
+
+  <!-- 答える前 -->
+  <section id="answerView">
+    <div class="card">
+      <h2>あなたの1曲は？</h2>
+      <form id="form" autocomplete="off">
+        <label class="lb" for="fTitle">曲名</label>
+        <input type="text" id="fTitle" maxlength="40" required>
+        <label class="lb" for="fArtist">アーティスト</label>
+        <input type="text" id="fArtist" maxlength="40" required>
+        <label class="lb" for="fComment">ひとこと<span class="opt">任意・60字まで</span></label>
+        <input type="text" id="fComment" maxlength="60" placeholder="この曲を選んだ理由">
+        <label class="lb" for="fName">ニックネーム<span class="opt">任意</span></label>
+        <input type="text" id="fName" maxlength="16" placeholder="名無しの音楽好き">
+        <button class="btn" id="submitBtn" type="submit">この1曲で答える</button>
+        <p class="note">答えると、みんなの答えとあなたの「かぶり」が見られます。<br>答えられるのは1日1回だけ。</p>
+      </form>
+    </div>
+    <div class="locked card">
+      <div class="fake">
+        <div class="ans"><div class="s">■■■■■■ <small>／ ■■■■</small></div><p class="c">■■■■■■■■■■■■■■■■</p></div>
+        <div class="ans"><div class="s">■■■■■■■■ <small>／ ■■■■■■</small></div><p class="c">■■■■■■■■■■■</p></div>
+        <div class="ans"><div class="s">■■■■ <small>／ ■■■■■</small></div><p class="c">■■■■■■■■■■■■■■■■■■■</p></div>
+        <div class="ans"><div class="s">■■■■■■■ <small>／ ■■■</small></div><p class="c">■■■■■■■■■</p></div>
+      </div>
+      <div class="lockmsg"><span id="lockText">みんなの答えは、答えたあとに見られます</span><small>先に見るのはなし</small></div>
+    </div>
+  </section>
+
+  <!-- 答えたあと -->
+  <section id="resultView" hidden>
+    <div class="card result">
+      <span class="r-label">あなたの1曲</span>
+      <div class="r-song" id="rSong"></div>
+      <div class="r-artist" id="rArtist"></div>
+      <div class="r-match">
+        <div><b id="rSame">0</b><span>同じ曲を選んだ人</span></div>
+        <div><b id="rSameArtist">0</b><span>同じアーティストの人</span></div>
+      </div>
+      <p class="r-verdict" id="rVerdict"></p>
+      <div class="shareRow">
+        <button class="btn btn-x" id="shareBtn">𝕏 でシェア</button>
+        <button class="btn btn-sub" id="saveBtn">画像</button>
+      </div>
+    </div>
+
+    <div class="card rank">
+      <h2>きょうよく選ばれている曲</h2>
+      <ol id="rankList"></ol>
+    </div>
+
+    <div class="card">
+      <h2>みんなの答え <span class="opt" id="ansCount"></span></h2>
+      <div class="tabs" id="tabs"><button data-v="new" class="on">新着</button><button data-v="like">わかる順</button></div>
+      <div id="ansList"></div>
+    </div>
+  </section>
+
+  <div class="card" id="yestCard" hidden>
+    <h2>きのうのお題</h2>
+    <div class="yest" id="yest"></div>
+  </div>
+
+  <footer>お題は毎日0時（日本時間）に変わります。<br>答えは8日たつと消えます。名前やメールアドレスは集めていません。</footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const API = '/api/daily';
+  const HASHTAG = 'きょうの1曲';
+
+  // ---------- お題（2026-12-12 が1つ目。毎日0時JSTに次へ） ----------
+  const PROMPTS = [
+    '冬に聴きたい1曲', 'イントロだけで泣ける1曲', '深夜2時に聴く1曲', 'カラオケで絶対に入れる1曲', '布教したいのに誰も知らない1曲',
+    '中学生の自分に聴かせたい1曲', 'エンドロールに流したい1曲', 'ドライブの1曲目', 'タイトルが最高な1曲', '歌詞の一行で選ぶ1曲',
+    'ライブで聴いて人生が変わった1曲', '雨の日の1曲', 'サビ前が好きすぎる1曲', '親の影響で好きになった1曲', 'MVが最高な1曲',
+    'ベースラインが好きな1曲', '失恋したときに救われた1曲', '朝いちばんに聴く1曲', '自分のテーマソング', '一生聴き続ける1曲',
+    'アジアのバンドで1曲', '日本語詞が美しい1曲', '最初の10秒で心をつかまれた1曲', '友達に勧められてハマった1曲', '季節外れなのに聴いちゃう1曲',
+    '散歩しながら聴きたい1曲', 'ジャケットで選ぶ1曲', 'アルバムの最後の曲で1曲', '電車の窓を見ながら聴く1曲', '今年いちばん聴いた1曲',
+  ];
+  const BASE = Date.UTC(2026, 11, 12);
+  const jstNow = () => new Date(Date.now() + 9 * 3600e3);
+  const jstDate = (dt = jstNow()) => dt.toISOString().slice(0, 10);
+  const dayIndex = (d) => Math.round((Date.parse(d + 'T00:00:00Z') - BASE) / 86400e3);
+  const promptFor = (d) => PROMPTS[((dayIndex(d) % PROMPTS.length) + PROMPTS.length) % PROMPTS.length];
+  const prevDate = (d) => new Date(Date.parse(d + 'T00:00:00Z') - 86400e3).toISOString().slice(0, 10);
+
+  const TODAY = jstDate();
+  const PROMPT = promptFor(TODAY);
+
+  // ---------- 端末の記録 ----------
+  const ls = {
+    get(k, def) { try { const v = localStorage.getItem('kyou1:' + k); return v == null ? def : JSON.parse(v); } catch (e) { return def; } },
+    set(k, v) { try { localStorage.setItem('kyou1:' + k, JSON.stringify(v)); } catch (e) {} },
+  };
+  let cid = ls.get('cid');
+  if (!cid) { cid = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(36).padStart(2, '0')).join('').replace(/[^a-z0-9]/g, '').slice(0, 20); ls.set('cid', cid); }
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const norm = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[\s\-_・.,、。!?！？'"’“”()（）\[\]【】「」『』~〜]/g, '');
+  const songKey = (a) => norm(a.t) + '|' + norm(a.a);
+  const toast = (msg) => { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3000); };
+
+  // ---------- デモ用の例（保存先がないときだけ） ----------
+  const DEMO = [
+    { t: 'スノースマイル', a: 'BUMP OF CHICKEN', c: '冬になると毎年これから始まる', n: 'ゆき' },
+    { t: '粉雪', a: 'レミオロメン', c: 'ベタでもいい。叫びたい', n: '' },
+    { t: 'Snow halation', a: "μ's", c: '', n: 'ほのか推し' },
+    { t: 'スノースマイル', a: 'BUMP OF CHICKEN', c: 'イントロのギターで冬', n: 'k' },
+    { t: 'ワンルーム', a: '羊文学', c: '寒い部屋で聴くとちょうどいい', n: 'みずき' },
+    { t: 'クリスマスソング', a: 'back number', c: '', n: '' },
+    { t: 'My Jinji', a: 'Sunset Rollercoaster', c: '冬の夕方の空気そのもの', n: 'あおい' },
+    { t: '白い恋人達', a: '桑田佳祐', c: '親の車でずっと流れてた', n: 'ぽち' },
+    { t: 'Wonderwall', a: 'Oasis', c: '冬の帰り道はこれ', n: '' },
+    { t: 'スノースマイル', a: 'BUMP OF CHICKEN', c: '', n: 'ごはん' },
+  ].map((a, i) => ({ ...a, id: 'demo' + i, at: Date.now() - (i + 1) * 7 * 60e3, likes: [12, 3, 5, 8, 9, 2, 6, 4, 1, 0][i] }));
+
+  // ---------- 状態 ----------
+  let storage = true, answers = [], yesterday = null, sortBy = 'new';
+  let mine = ls.get('ans:' + TODAY);
+  const liked = new Set(ls.get('liked:' + TODAY, []));
+
+  async function load() {
+    try {
+      const r = await fetch(API, { headers: { Accept: 'application/json' } });
+      if (!r.ok) throw new Error(r.status);
+      const j = await r.json();
+      answers = Array.isArray(j.answers) ? j.answers : [];
+      yesterday = j.yesterday || null;
+      storage = true;
+    } catch (e) {
+      storage = false; answers = DEMO.slice(); yesterday = null;
+    }
+    // 自分の答えはキャッシュに出てこない間もいっしょに並べる
+    if (mine && !answers.some((a) => a.id === mine.id)) answers = [mine, ...answers];
+    render();
+  }
+
+  // ---------- 表示 ----------
+  function streak() {
+    const days = new Set(ls.get('days', []));
+    let n = 0, d = TODAY;
+    if (!days.has(d)) d = prevDate(d); // きょうまだでも、きのうまでの連続は見せる
+    while (days.has(d)) { n++; d = prevDate(d); }
+    return { n, todayDone: days.has(TODAY) };
+  }
+
+  function rankList() {
+    const m = new Map();
+    const ordered = mine ? [...answers.filter((a) => a.id !== mine.id), mine] : answers;
+    for (const a of ordered) { const k = songKey(a); const e = m.get(k) || { t: a.t, a: a.a, count: 0, k }; e.count++; m.set(k, e); }
+    return [...m.values()].sort((x, y) => y.count - x.count || 0);
+  }
+
+  function verdict(same, sameArtist, total) {
+    if (total <= 1) return 'いちばん乗り。あなたの答えが、きょうの基準です';
+    if (same === 0 && sameArtist === 0) return 'かぶりゼロ。あなただけの1曲です';
+    if (same === 0) return '曲はかぶらず。でもアーティストは分かってる人がいる';
+    const rate = (same + 1) / total;
+    if (rate >= .2) return 'きょうの王道。みんな同じ景色を見てる';
+    if (same <= 2) return '分かってる人が、ちゃんといる';
+    return '人気の1曲。気が合う人が多いみたい';
+  }
+
+  function render() {
+    $('demo').classList.toggle('show', !storage);
+    const [y, m, d] = TODAY.split('-').map(Number);
+    $('pDate').textContent = `${m}月${d}日のお題`;
+    $('pTitle').textContent = `「${PROMPT}」`;
+    $('pCount').innerHTML = `<b>${answers.length}</b> 人が答えました`;
+    $('lockText').textContent = answers.length ? `${answers.length}人の答えは、答えたあとに見られます` : 'みんなの答えは、答えたあとに見られます';
+
+    const st = streak();
+    $('streak').textContent = `${st.n}日連続`;
+    $('streak').classList.toggle('show', st.n >= 1);
+
+    $('answerView').hidden = !!mine;
+    $('resultView').hidden = !mine;
+    if (mine) renderResult();
+
+    if (yesterday && yesterday.top && yesterday.top.length) {
+      $('yestCard').hidden = false;
+      const t = yesterday.top[0];
+      $('yest').innerHTML = `「${esc(promptFor(yesterday.date))}」には ${yesterday.count}人が答えました。<br>1位は <b>${esc(t.t)}</b>（${esc(t.a)}）で ${t.count}人。`;
+    } else $('yestCard').hidden = true;
+  }
+
+  function matches() {
+    const others = answers.filter((a) => a.id !== mine.id);
+    const same = others.filter((a) => songKey(a) === songKey(mine)).length;
+    const sameArtist = others.filter((a) => norm(a.a) === norm(mine.a)).length;
+    return { same, sameArtist, total: answers.length };
+  }
+
+  function renderResult() {
+    $('rSong').textContent = mine.t;
+    $('rArtist').textContent = mine.a;
+    const mt = matches();
+    $('rSame').textContent = mt.same;
+    $('rSameArtist').textContent = mt.sameArtist;
+    $('rVerdict').textContent = verdict(mt.same, mt.sameArtist, mt.total);
+
+    const rk = rankList().slice(0, 5), max = Math.max(1, ...rk.map((x) => x.count));
+    $('rankList').innerHTML = rk.map((x, i) => `<li><span class="no">${i + 1}</span><span class="tt"><b>${esc(x.t)}</b><span>${esc(x.a)}${x.k === songKey(mine) ? '<span class="same">あなたも</span>' : ''}</span><div class="bar" style="width:${Math.round(x.count / max * 100)}%"></div></span><span class="n">${x.count}人</span></li>`).join('');
+
+    $('ansCount').textContent = `${answers.length}件`;
+    const list = answers.slice();
+    if (sortBy === 'like') list.sort((a, b) => (b.likes || 0) - (a.likes || 0) || b.at - a.at);
+    else list.sort((a, b) => b.at - a.at);
+    const mk = songKey(mine);
+    const mineFirst = [mine, ...list.filter((a) => a.id !== mine.id)];
+    $('ansList').innerHTML = mineFirst.map((a) => {
+      const isMine = a.id === mine.id;
+      const q = encodeURIComponent(`${a.t} ${a.a}`);
+      const ago = timeAgo(a.at);
+      return `<div class="ans${isMine ? ' mine' : ''}">
+        <div class="s">${esc(a.t)} <small>／ ${esc(a.a)}</small>${!isMine && songKey(a) === mk ? '<span class="same">かぶり</span>' : ''}</div>
+        ${a.c ? `<p class="c">${esc(a.c)}</p>` : ''}
+        <div class="f"><span>${isMine ? 'あなた' : esc(a.n || '名無しの音楽好き')}・${ago}</span>
+          <span class="acts"><a class="chip" href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener">▶ 聴く</a>
+          ${isMine ? `<span class="chip">わかる ${a.likes || 0}</span>` : `<button class="chip${liked.has(a.id) ? ' on' : ''}" data-like="${esc(a.id)}">わかる ${a.likes || 0}</button>`}</span></div>
+      </div>`;
+    }).join('') || '<p class="empty">まだ誰も答えていません</p>';
+  }
+
+  function timeAgo(t) {
+    const m = Math.max(0, Math.round((Date.now() - t) / 60e3));
+    if (m < 1) return 'いま'; if (m < 60) return `${m}分前`; return `${Math.round(m / 60)}時間前`;
+  }
+
+  function countdown() {
+    const now = jstNow();
+    const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+    const s = Math.max(0, Math.floor((next - now.getTime()) / 1000));
+    const hh = String(Math.floor(s / 3600)).padStart(2, '0'), mm = String(Math.floor(s / 60) % 60).padStart(2, '0'), ss = String(s % 60).padStart(2, '0');
+    $('pNext').textContent = `次のお題まで ${hh}:${mm}:${ss}`;
+    if (s === 0) setTimeout(() => location.reload(), 1500);
+  }
+
+  // ---------- 答える ----------
+  $('fName').value = ls.get('name', '');
+  $('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const a = { t: $('fTitle').value.trim(), a: $('fArtist').value.trim(), c: $('fComment').value.trim(), n: $('fName').value.trim() };
+    if (!a.t || !a.a) { toast('曲名とアーティストを入れてね'); return; }
+    if (/https?:|www\./i.test(a.t + a.a + a.c + a.n)) { toast('リンクは入れられません'); return; }
+    ls.set('name', a.n);
+    $('submitBtn').disabled = true;
+    let saved = null;
+    if (storage) {
+      try {
+        const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'answer', cid, ...a }) });
+        if (r.status === 409) { toast('きょうはもう答えています'); }
+        else if (!r.ok) throw new Error(r.status);
+        else saved = (await r.json()).answer;
+      } catch (err) { toast('うまく送れませんでした。もう一度試してね'); $('submitBtn').disabled = false; return; }
+    }
+    mine = saved || { ...a, id: 'me' + Date.now().toString(36), at: Date.now(), likes: 0 };
+    ls.set('ans:' + TODAY, mine);
+    const days = ls.get('days', []); if (!days.includes(TODAY)) { days.push(TODAY); ls.set('days', days.slice(-60)); }
+    answers = [mine, ...answers.filter((x) => x.id !== mine.id)];
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  $('tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    sortBy = b.dataset.v; for (const x of $('tabs').children) x.classList.toggle('on', x === b); renderResult();
+  });
+
+  $('ansList').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-like]'); if (!b) return;
+    const id = b.dataset.like; if (liked.has(id)) return;
+    liked.add(id); ls.set('liked:' + TODAY, [...liked]);
+    const a = answers.find((x) => x.id === id); if (a) a.likes = (a.likes || 0) + 1;
+    renderResult();
+    if (storage) fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'like', id }) }).catch(() => {});
+  });
+
+  // ---------- シェア画像 ----------
+  async function makeCard() {
+    const W = 1200, H = 675, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    try { await Promise.all([document.fonts.load('400 60px "Dela Gothic One"', PROMPT + mine.t + mine.a + '#きょうの1曲'), document.fonts.load('900 30px "Zen Kaku Gothic New"', mine.t + mine.a + PROMPT + 'のお題同じ曲を選んだ人かぶりゼロあなただけの1曲人')]); } catch (e) {}
+    const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#2a1446'); g.addColorStop(.6, '#6e1f52'); g.addColorStop(1, '#c84545');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.beginPath(); ctx.arc(W - 120, 90, 260, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(80, H - 40, 180, 0, Math.PI * 2); ctx.fill();
+    const fit = (text, maxW, size, min, font) => { let s = size; do { ctx.font = font.replace('$', s); if (ctx.measureText(text).width <= maxW) break; s -= 2; } while (s > min); return s; };
+    const [, m, d] = TODAY.split('-').map(Number);
+    ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.font = '700 30px "Zen Kaku Gothic New", sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(`${m}月${d}日のお題`, 80, 110);
+    ctx.fillStyle = '#ffcf5c'; fit(`「${PROMPT}」`, W - 160, 56, 30, '400 $px "Dela Gothic One", sans-serif');
+    ctx.fillText(`「${PROMPT}」`, 70, 185);
+    ctx.fillStyle = '#fff'; ctx.font = '900 30px "Zen Kaku Gothic New", sans-serif'; ctx.fillText('わたしの1曲', 80, 290);
+    fit(mine.t, W - 160, 96, 40, '400 $px "Dela Gothic One", sans-serif'); ctx.fillText(mine.t, 76, 395);
+    ctx.fillStyle = 'rgba(255,255,255,.9)'; fit(mine.a, W - 160, 44, 24, '900 $px "Zen Kaku Gothic New", sans-serif'); ctx.fillText(mine.a, 80, 460);
+    const mt = matches();
+    const tag = mt.same === 0 ? 'かぶりゼロ' : `同じ曲を選んだ人 ${mt.same}人`;
+    ctx.font = '900 30px "Zen Kaku Gothic New", sans-serif';
+    const tw = ctx.measureText(tag).width + 48;
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; roundRect(ctx, 80, 505, tw, 58, 29); ctx.fill();
+    ctx.fillStyle = '#ffcf5c'; ctx.fillText(tag, 104, 545);
+    ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.font = '400 40px "Dela Gothic One", sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText('#' + HASHTAG, W - 70, H - 60);
+    return c;
+  }
+  function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+  const blobOf = (c) => new Promise((res) => c.toBlob(res, 'image/png'));
+  async function download(blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'kyou-no-1kyoku.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+
+  function shareText() {
+    const mt = matches();
+    const k = mt.same === 0 ? 'かぶりゼロでした' : `${mt.same}人とかぶりました`;
+    return `#${HASHTAG} お題「${PROMPT}」\n\n${mine.t} ／ ${mine.a}\n${k}\n\nあなたの1曲は？`;
+  }
+  const pageUrl = () => location.origin + location.pathname;
+
+  $('saveBtn').addEventListener('click', async () => { await download(await blobOf(await makeCard())); toast('画像を保存しました'); });
+  $('shareBtn').addEventListener('click', async () => {
+    const text = shareText();
+    try {
+      const blob = await blobOf(await makeCard());
+      const file = new File([blob], 'kyou-no-1kyoku.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: text + '\n' + pageUrl() }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    // PCなど: Xの投稿画面を開くだけ（投稿は自分で）
+    window.open('https://x.com/intent/post?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(pageUrl()), '_blank', 'noopener');
+  });
+
+  // ---------- 起動 ----------
+  render();
+  countdown(); setInterval(countdown, 1000);
+  load();
+})();
+</script>
+</body>
+</html>
