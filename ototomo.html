@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>音とも｜音楽の趣味が合う人を、Xで見つける</title>
+<meta name="description" content="好きなアーティストを入れるだけで、音楽の趣味が似ているXユーザーと相性がわかる。#音とも">
+<meta property="og:title" content="音とも">
+<meta property="og:description" content="音楽の趣味が合う人を、Xで見つける。#音とも">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#0b0a12; --card:#16141f; --card2:#201d2d; --line:#2c2840; --text:#f5f3fb; --muted:#9a94b3; --a1:#7c5cff; --a2:#ff5ca8; --a3:#3ee0c5; --gold:#ffd166; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--bg); color:var(--text); font-family:"Zen Kaku Gothic New",system-ui,sans-serif; -webkit-text-size-adjust:100%; }
+  body { background:radial-gradient(800px 500px at 90% -10%, rgba(124,92,255,.25), transparent 60%), radial-gradient(700px 500px at -10% 30%, rgba(255,92,168,.14), transparent 60%), var(--bg); background-attachment:fixed; }
+  .wrap { max-width:560px; margin:0 auto; padding:14px 16px calc(40px + env(safe-area-inset-bottom)); }
+  header { display:flex; justify-content:space-between; align-items:center; padding:4px 0 10px; }
+  .logo { font-family:"Dela Gothic One",sans-serif; font-size:22px; }
+  .logo span { background:linear-gradient(90deg,var(--a1),var(--a2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .members { font-size:12px; color:var(--muted); font-weight:700; }
+  .members b { color:var(--text); }
+  .demo { background:#251f3b; border:1px dashed #5b4d86; color:#d9d2f5; font-size:12px; border-radius:10px; padding:8px 10px; margin-bottom:12px; line-height:1.6; }
+  .invite { background:linear-gradient(90deg,rgba(124,92,255,.25),rgba(255,92,168,.25)); border:1px solid #4b3b7a; border-radius:14px; padding:12px 14px; font-weight:700; font-size:14px; margin-bottom:12px; }
+  .hero h1 { font-family:"Dela Gothic One",sans-serif; font-weight:400; font-size:34px; line-height:1.3; margin:18px 0 10px; }
+  .hero h1 em { font-style:normal; background:linear-gradient(90deg,var(--a3),var(--a1),var(--a2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .hero p { color:#cfc9e4; margin:0 0 18px; line-height:1.7; font-size:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px; margin-top:14px; }
+  .card h2 { font-size:15px; margin:0 0 12px; }
+  label.lb { display:block; font-weight:700; font-size:13px; margin:0 0 6px; color:#d8d2ee; }
+  .opt { color:var(--muted); font-weight:500; font-size:12px; margin-left:4px; }
+  input[type=text] { width:100%; background:#0e0c17; color:var(--text); border:1px solid var(--line); border-radius:12px; padding:12px; font:inherit; font-size:16px; }
+  input[type=text]:focus { outline:2px solid var(--a1); border-color:transparent; }
+  .handle { display:flex; align-items:center; background:#0e0c17; border:1px solid var(--line); border-radius:12px; padding-left:12px; margin-bottom:16px; }
+  .handle span { color:var(--muted); font-weight:700; }
+  .handle input { border:0; background:transparent; padding-left:4px; }
+  .handle input:focus { outline:none; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 0; }
+  .chip { display:inline-flex; align-items:center; gap:6px; background:#272238; border:1px solid #3a3352; color:var(--text); border-radius:999px; padding:6px 10px; font-size:13px; font-weight:700; }
+  .chip button { background:none; border:0; color:var(--muted); font-size:15px; line-height:1; padding:0; cursor:pointer; }
+  .chip.rare { border-color:var(--gold); color:var(--gold); }
+  .chip.sug { background:transparent; border-style:dashed; color:#cfc9e4; cursor:pointer; }
+  .sugbox { margin-top:8px; display:flex; flex-wrap:wrap; gap:6px; }
+  .tags { display:flex; flex-wrap:wrap; gap:6px; }
+  .tags button { background:#0e0c17; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:7px 11px; font-size:13px; font-weight:700; cursor:pointer; font-family:inherit; }
+  .tags button.on { background:var(--a1); border-color:var(--a1); color:#fff; }
+  .field { margin-bottom:18px; }
+  button { font:inherit; cursor:pointer; border:0; }
+  .btn { width:100%; border-radius:999px; padding:15px 18px; font-weight:900; font-size:16px; color:#fff; background:linear-gradient(90deg,var(--a1),var(--a2)); box-shadow:0 10px 30px rgba(124,92,255,.35); }
+  .btn:disabled { opacity:.45; box-shadow:none; }
+  .btn-x { background:#fff; color:#000; box-shadow:none; }
+  .btn-sub { background:transparent; color:var(--text); border:1px solid var(--line); box-shadow:none; }
+  .note { color:var(--muted); font-size:12px; text-align:center; margin:10px 0 0; line-height:1.6; }
+
+  /* 計算中 */
+  .reveal { position:fixed; inset:0; background:rgba(8,7,14,.96); z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px; opacity:0; pointer-events:none; transition:opacity .3s; overflow:hidden; }
+  .reveal.show { opacity:1; pointer-events:auto; }
+  .reveal .orb { width:140px; height:140px; border-radius:50%; background:conic-gradient(var(--a1),var(--a2),var(--a3),var(--a1)); animation:spin 1.2s linear infinite; filter:blur(1px); box-shadow:0 0 80px rgba(124,92,255,.6); }
+  .reveal .orb::after { content:""; display:block; width:110px; height:110px; margin:15px; border-radius:50%; background:#0b0a12; }
+  .reveal p { font-weight:900; font-size:16px; margin:22px 0 4px; }
+  .reveal small { color:var(--muted); }
+  .float { position:absolute; font-weight:900; color:rgba(255,255,255,.75); font-size:14px; animation:rise 2.2s ease-out forwards; white-space:nowrap; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  @keyframes rise { from { transform:translateY(40px); opacity:0; } 30% { opacity:1; } to { transform:translateY(-140px); opacity:0; } }
+
+  /* 結果 */
+  .best { position:relative; overflow:hidden; border-radius:22px; padding:22px 18px 18px; text-align:center; background:linear-gradient(150deg,#2b1d63 0%,#5b1f6b 50%,#a3245e 100%); box-shadow:0 18px 50px rgba(124,92,255,.35); margin-top:14px; }
+  .best .lead { font-size:13px; font-weight:900; letter-spacing:.08em; opacity:.85; }
+  .best .who { font-family:"Dela Gothic One",sans-serif; font-size:24px; margin:10px 0 4px; overflow-wrap:anywhere; }
+  .best .who a { color:#fff; text-decoration:none; }
+  .best .bio { font-size:13px; color:#e7dff8; min-height:1em; }
+  .pct { font-family:"Dela Gothic One",sans-serif; font-size:84px; line-height:1; margin:14px 0 2px; background:linear-gradient(180deg,#fff,#ffd6ec); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .pct small { font-size:36px; }
+  .verdict { font-weight:900; font-size:16px; margin:0 0 14px; }
+  .sec { font-size:12px; color:#e2d9f7; font-weight:700; margin:12px 0 6px; text-align:left; }
+  .best .chips { justify-content:flex-start; }
+  .actions2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px; }
+  .sample { display:inline-block; font-size:10px; font-weight:900; background:rgba(255,255,255,.18); padding:2px 7px; border-radius:6px; vertical-align:middle; margin-left:6px; letter-spacing:.05em; }
+  .match { display:grid; grid-template-columns:62px 1fr; gap:12px; align-items:center; padding:14px 0; border-top:1px solid var(--line); }
+  .match:first-of-type { border-top:0; }
+  .ring { width:62px; height:62px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-family:"Dela Gothic One",sans-serif; font-size:17px; }
+  .ring span { width:50px; height:50px; border-radius:50%; background:var(--card); display:flex; align-items:center; justify-content:center; }
+  .m-name { font-weight:900; overflow-wrap:anywhere; }
+  .m-name a { color:var(--text); text-decoration:none; }
+  .m-name a:hover { text-decoration:underline; }
+  .m-shared { font-size:12px; color:#cfc9e4; margin-top:4px; line-height:1.6; }
+  .m-shared b { color:var(--gold); }
+  .m-acts { display:flex; gap:6px; margin-top:8px; }
+  .mini { background:#272238; color:var(--text); border-radius:999px; padding:6px 11px; font-size:12px; font-weight:700; text-decoration:none; }
+  .empty { color:var(--muted); font-size:14px; text-align:center; padding:12px 0; line-height:1.7; }
+  .me { font-size:13px; color:#cfc9e4; line-height:1.7; }
+  .links { display:flex; gap:12px; justify-content:center; margin-top:10px; }
+  .links button { background:none; color:var(--muted); font-size:12px; text-decoration:underline; }
+  footer { color:var(--muted); font-size:11px; text-align:center; margin-top:24px; line-height:1.8; }
+  .toast { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom)); transform:translateX(-50%) translateY(20px); opacity:0; background:#fff; color:#111; padding:10px 16px; border-radius:999px; font-size:13px; font-weight:700; transition:.25s; pointer-events:none; max-width:90vw; text-align:center; z-index:30; }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">音<span>とも</span></div>
+    <div class="members" id="members"></div>
+  </header>
+  <div class="demo" id="demo" hidden>いまは保存先につながっていないので、デモ表示です。登録はこの端末にだけ保存され、相手はサンプルの人だけです。</div>
+  <div class="invite" id="invite" hidden></div>
+
+  <!-- 登録 -->
+  <section id="formView">
+    <div class="hero">
+      <h1>音楽の趣味が<br><em>ぴったり合う人</em>、<br>Xにいるかも。</h1>
+      <p>好きなアーティストを入れるだけ。登録した人の中から、あなたと耳が似ている人を相性％で見つけます。マイナーなアーティストがかぶるほど、相性は高くなります。</p>
+    </div>
+    <div class="card">
+      <form id="form" autocomplete="off">
+        <div class="field">
+          <label class="lb" for="fHandle">Xのユーザー名</label>
+          <div class="handle"><span>@</span><input type="text" id="fHandle" maxlength="15" placeholder="username" inputmode="latin" autocapitalize="off" spellcheck="false"></div>
+        </div>
+        <div class="field">
+          <label class="lb" for="fArtist">好きなアーティスト<span class="opt">3〜12組</span></label>
+          <input type="text" id="fArtist" maxlength="40" placeholder="名前を入れてEnter（例: 羊文学）" enterkeyhint="done">
+          <div class="sugbox" id="sug"></div>
+          <div class="chips" id="artistChips"></div>
+        </div>
+        <div class="field">
+          <label class="lb">よく聴くジャンル<span class="opt">5つまで・任意</span></label>
+          <div class="tags" id="tags"></div>
+        </div>
+        <div class="field">
+          <label class="lb" for="fBio">ひとこと<span class="opt">任意・60字まで</span></label>
+          <input type="text" id="fBio" maxlength="60" placeholder="最近は台湾インディーばかり聴いてます">
+        </div>
+        <button class="btn" id="submitBtn" type="submit" disabled>相性がいい人を見つける</button>
+        <p class="note">登録すると、ユーザー名と好きなアーティストがほかの登録者に表示されます。<br>あとからいつでも登録をやめられます。</p>
+      </form>
+    </div>
+  </section>
+
+  <!-- 結果 -->
+  <section id="resultView" hidden>
+    <div id="pinned"></div>
+    <div id="bestBox"></div>
+    <div class="card">
+      <h2>ほかにも耳が似ている人</h2>
+      <div id="matchList"></div>
+    </div>
+    <div class="card">
+      <h2>相性がいい人を呼ぶ</h2>
+      <p class="me">あなた専用のリンクをXに貼ると、開いた人はまずあなたとの相性を見られます。</p>
+      <button class="btn btn-x" id="inviteBtn">𝕏 で相性チェックを募集</button>
+    </div>
+    <div class="card">
+      <h2>あなたの登録</h2>
+      <div class="me" id="meBox"></div>
+      <div class="links"><button id="editBtn">内容を変える</button><button id="deleteBtn">登録をやめる</button></div>
+    </div>
+  </section>
+
+  <footer>載っているのは、自分で登録した人だけです。<br>ユーザー名は自己申告なので、Xのプロフィールで確かめてからフォローしてね。</footer>
+</div>
+<div class="reveal" id="reveal"><div class="orb"></div><p id="revealText">耳が似ている人を探しています…</p><small id="revealSub"></small></div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const API = '/api/ototomo';
+  const HASHTAG = '音とも';
+  const TAGS = ['シューゲイザー', 'インディーロック', '華語ポップ', 'シティポップ', 'J-POP', 'K-POP', 'ヒップホップ', 'ボカロ', 'アニソン', 'エレクトロ', 'ポストロック', 'R&B', 'パンク', 'メタル', 'ジャズ', 'フォーク'];
+
+  // ---------- アーティスト名のそろえ方（表記ゆれを1つにまとめる） ----------
+  const CATALOG = [
+    ['My Bloody Valentine', 'mbv', 'マイブラ', 'マイ・ブラッディ・ヴァレンタイン'], ['Slowdive', 'スロウダイヴ'], ['Ride'], ['DIIV'], ['Cocteau Twins', 'コクトー・ツインズ'], ['Beach House'], ['Mazzy Star'], ['Alvvays'], ['Whirr'], ['Nothing'], ['Sweet Trip'], ['Duster'],
+    ['羊文学', 'Hitsujibungaku'], ['ドミコ', 'Domico'], ['THE NOVEMBERS', 'ノーベンバーズ'], ['きのこ帝国'], ['For Tracy Hyde'], ['Luby Sparks'], ['揺らぎ', 'Yuragi'], ['Tempalay'], ['Homecomings'], ['No Buses'], ['TENDOUJI'], ['betcover!!'], ['長谷川白紙'], ['Laura day romance'], ['Hommarju'],
+    ['落日飛車', 'Sunset Rollercoaster', 'サンセットローラーコースター'], ['HYUKOH', '혁오', 'ヒョゴ'], ['Ngọt', 'Ngot'], ['The Panturas'], ['草東沒有派對', 'No Party for Cao Dong', '草東'], ['告五人', 'Accusefive'], ['deca joins'], ['魏如萱', 'Waa Wei'],
+    ['周杰倫', 'Jay Chou', 'ジェイ・チョウ', '周杰伦'], ['五月天', 'Mayday', 'メイデイ'], ['蔡依林', 'Jolin Tsai'], ['陳綺貞', 'Cheer Chen', '陈绮贞'], ['盧廣仲', 'Crowd Lu'], ['9m88'], ['椅子樂團', 'The Chairs'], ['Elephant Gym', '大象體操'], ['美秀集團', 'Amazing Show'], ['甜約翰', 'Sweet John'], ['鄧紫棋', 'G.E.M.', '邓紫棋'], ['孫燕姿', 'Stefanie Sun', '孙燕姿'], ['王菲', 'Faye Wong'], ['方大同', 'Khalil Fong'], ['田馥甄', 'Hebe Tien'], ['林宥嘉', 'Yoga Lin'], ['Phum Viphurit'], ['Silica Gel'], ['Jannabi', '잔나비'], ['wave to earth'], ['Se So Neon', '새소년'],
+    ['The Strokes'], ['Radiohead', 'レディオヘッド'], ['Arctic Monkeys'], ['Oasis'], ['Sonic Youth'], ['Pixies'], ['Mitski'], ['Japanese Breakfast'], ['Phoebe Bridgers'], ['Mac DeMarco'], ['Tame Impala'], ['Vampire Weekend'], ['Fontaines D.C.'], ['black midi'], ['Black Country, New Road'], ['Turnstile'], ['The Smiths'], ['Joy Division'], ['Bon Iver'], ['Sufjan Stevens'],
+    ['NUMBER GIRL', 'ナンバーガール'], ['ART-SCHOOL'], ['syrup16g'], ['ASIAN KUNG-FU GENERATION', 'アジカン'], ['くるり', 'Quruli'], ['スピッツ', 'Spitz'], ['サカナクション'], ['BUMP OF CHICKEN', 'バンプ'], ['RADWIMPS'], ['Mr.Children', 'ミスチル'], ['米津玄師', 'ハチ'], ['藤井風'], ['King Gnu'], ['Official髭男dism', 'ヒゲダン'], ['YOASOBI'], ['Vaundy'], ['Mrs. GREEN APPLE', 'ミセス'], ['あいみょん'], ['宇多田ヒカル'], ['椎名林檎'], ['東京事変'], ['ずっと真夜中でいいのに。', 'ずとまよ'], ['ヨルシカ'], ['Creepy Nuts'], ['never young beach'], ['Suchmos'], ['cero'], ['Yogee New Waves'], ['GEZAN'], ['ゆらゆら帝国'], ['フィッシュマンズ', 'Fishmans'], ['toe'], ['MONO'], ['envy'], ['downy'], ['People In The Box'], ['the pillows'], ['ELLEGARDEN'], ['back number'], ['Ado'], ['Eve'],
+    ['山下達郎'], ['竹内まりや'], ['大貫妙子'], ['細野晴臣'], ['YMO', 'Yellow Magic Orchestra'], ['坂本龍一'], ['NewJeans'], ['LE SSERAFIM'], ['BTS'], ['SEVENTEEN'], ['aespa'], ['IU', '아이유'], ['Taylor Swift'], ['Billie Eilish'], ['The 1975'], ['Frank Ocean'], ['Kendrick Lamar'], ['Daft Punk'], ['Aphex Twin'], ['Boards of Canada'], ['Sigur Rós', 'Sigur Ros'], ['Explosions in the Sky'], ['Bill Evans'],
+  ];
+  const norm = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[\s\-_・.,、。!?！？'"’“”()（）\[\]【】「」『』~〜]/g, '');
+  const ALIAS = new Map();
+  for (const row of CATALOG) for (const n of row) ALIAS.set(norm(n), row[0]);
+  const canon = (s) => ALIAS.get(norm(s)) || String(s).normalize('NFKC').trim();
+  const akey = (s) => norm(canon(s));
+
+  // ---------- サンプルの人（1人で試しても相手が出るように。保存はしない） ----------
+  const SAMPLES = [
+    { name: 'しゅーげ民', artists: ['My Bloody Valentine', 'Slowdive', '羊文学', 'For Tracy Hyde', 'Luby Sparks', 'DIIV', '揺らぎ'], tags: ['シューゲイザー', 'インディーロック'], bio: '轟音の中で眠りたい' },
+    { name: '台湾インディー巡礼中', artists: ['落日飛車', '草東沒有派對', '告五人', 'deca joins', '魏如萱', 'Elephant Gym', '9m88'], tags: ['華語ポップ', 'インディーロック'], bio: '台北のライブハウスに住みたい' },
+    { name: 'アジアのバンド沼', artists: ['HYUKOH', 'Ngọt', '落日飛車', 'Phum Viphurit', 'Silica Gel', 'wave to earth', 'The Panturas'], tags: ['インディーロック'], bio: 'アジアのバンドを布教してます' },
+    { name: '華語ポップ育ち', artists: ['周杰倫', '五月天', '蔡依林', '孫燕姿', '陳綺貞', '田馥甄', '林宥嘉'], tags: ['華語ポップ'], bio: '' },
+    { name: '下北の住人', artists: ['NUMBER GIRL', 'syrup16g', 'ART-SCHOOL', 'THE NOVEMBERS', 'きのこ帝国', 'ドミコ', 'betcover!!'], tags: ['インディーロック', 'シューゲイザー'], bio: '00年代の邦ロックで育った' },
+    { name: 'シティポップ掘り', artists: ['山下達郎', '大貫妙子', '竹内まりや', 'cero', 'never young beach', 'Yogee New Waves', '細野晴臣'], tags: ['シティポップ'], bio: 'レコード屋に毎週行く' },
+    { name: 'J-POPなんでも', artists: ['米津玄師', 'YOASOBI', 'Vaundy', 'Official髭男dism', 'Mrs. GREEN APPLE', 'あいみょん', 'King Gnu'], tags: ['J-POP'], bio: 'カラオケ要員' },
+    { name: 'ポストロック好き', artists: ['toe', 'MONO', 'Elephant Gym', 'Explosions in the Sky', 'Sigur Rós', 'downy', 'envy'], tags: ['ポストロック'], bio: '' },
+    { name: '洋楽インディー', artists: ['Mitski', 'Japanese Breakfast', 'Alvvays', 'Beach House', 'Phoebe Bridgers', 'Mac DeMarco', 'The Strokes'], tags: ['インディーロック'], bio: 'ベッドルームポップも好き' },
+    { name: 'K-POPとK-インディー', artists: ['NewJeans', 'IU', 'HYUKOH', 'Se So Neon', 'Jannabi', 'aespa', 'LE SSERAFIM'], tags: ['K-POP'], bio: '' },
+  ].map((s, i) => ({ ...s, h: null, sample: true, id: 'sample' + i }));
+
+  // ---------- 端末の記録 ----------
+  const ls = { get(k, d) { try { const v = localStorage.getItem('ototomo:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('ototomo:' + k, JSON.stringify(v)); } catch (e) {} }, del(k) { try { localStorage.removeItem('ototomo:' + k); } catch (e) {} } };
+  let cid = ls.get('cid');
+  if (!cid) { cid = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => (b % 36).toString(36)).join(''); ls.set('cid', cid); }
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const toast = (m) => { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3000); };
+  const withHandle = (new URLSearchParams(location.search).get('with') || '').replace(/^@/, '').slice(0, 15);
+
+  // ---------- 状態 ----------
+  let storage = true, people = [], me = ls.get('me');
+  const draft = { artists: me ? me.artists.slice() : [], tags: me ? me.tags.slice() : [] };
+
+  async function load() {
+    try {
+      const r = await fetch(API, { headers: { Accept: 'application/json' } });
+      if (!r.ok) throw new Error(r.status);
+      people = ((await r.json()).profiles || []).map((p) => ({ ...p, id: 'x:' + p.h.toLowerCase() }));
+      storage = true;
+    } catch (e) { storage = false; people = []; }
+    $('demo').hidden = storage;
+    const n = people.length;
+    $('members').innerHTML = storage ? `<b>${n}</b>人が登録中` : 'デモ表示';
+    if (withHandle) {
+      const p = people.find((x) => x.h.toLowerCase() === withHandle.toLowerCase());
+      $('invite').hidden = false;
+      $('invite').textContent = p ? `@${p.h} さんから相性チェックが届いています。登録すると、まず @${p.h} さんとの相性が出ます。` : `@${withHandle} さんからの相性チェックです。登録すると相性が見られます。`;
+    }
+    if (me) showResults(false);
+  }
+
+  // ---------- 相性の計算 ----------
+  // 好きなアーティストを、みんながどれだけ好きかで重みづけ（レアなほど重い）して比べる。
+  function scoreAll() {
+    const pool = [...people.filter((p) => !me || p.h.toLowerCase() !== me.h.toLowerCase()), ...SAMPLES];
+    const all = [...pool, me];
+    const df = new Map();
+    for (const p of all) for (const k of new Set(p.artists.map(akey))) df.set(k, (df.get(k) || 0) + 1);
+    const N = all.length;
+    const w = (k) => Math.log(1 + N / (df.get(k) || 1));
+    const mine = new Map(me.artists.map((a) => [akey(a), canon(a)]));
+    const myW = [...mine.keys()].reduce((s, k) => s + w(k) ** 2, 0);
+    return pool.map((p) => {
+      const theirs = new Map(p.artists.map((a) => [akey(a), canon(a)]));
+      const shared = [...mine.keys()].filter((k) => theirs.has(k));
+      const thW = [...theirs.keys()].reduce((s, k) => s + w(k) ** 2, 0);
+      const cos = shared.reduce((s, k) => s + w(k) ** 2, 0) / Math.sqrt(myW * thW || 1);
+      const tg = (me.tags || []).filter((t) => (p.tags || []).includes(t)).length;
+      const tgs = tg / Math.max(1, Math.sqrt((me.tags || []).length * (p.tags || []).length));
+      const score = .9 * cos + .1 * tgs;
+      let pct = score <= 0 ? 0 : Math.min(99, Math.round(99 * (1 - Math.exp(-4.5 * score))));
+      if (!shared.length) pct = Math.min(pct, 25); // ジャンルだけ近い人は控えめに
+      return {
+        p, pct,
+        shared: shared.map((k) => ({ name: mine.get(k), rare: (df.get(k) || 0) <= Math.max(2, N * .08) })),
+        only: [...theirs.entries()].filter(([k]) => !mine.has(k)).map(([, v]) => v).slice(0, 4),
+        tags: (me.tags || []).filter((t) => (p.tags || []).includes(t)),
+      };
+    }).sort((a, b) => b.pct - a.pct || b.shared.length - a.shared.length);
+  }
+  const verdict = (pct) => pct >= 90 ? 'ほぼ同じ耳。プレイリストを交換して' : pct >= 75 ? '音楽の話が止まらないタイプ' : pct >= 55 ? '好きがしっかり重なってる' : pct >= 35 ? 'ちょっと重なる。おすすめを聞いてみて' : '知らない音楽を教えてくれる人かも';
+  const who = (p) => p.sample ? `${esc(p.name)}<span class="sample">サンプル</span>` : `<a href="https://x.com/${encodeURIComponent(p.h)}" target="_blank" rel="noopener">@${esc(p.h)}</a>`;
+  const ringStyle = (pct) => `background:conic-gradient(var(--a2) ${pct * 3.6}deg, #2c2840 0)`;
+
+  // ---------- 結果 ----------
+  let results = [];
+  function showResults(animate) {
+    $('formView').hidden = true; $('resultView').hidden = false;
+    results = scoreAll();
+    const pinned = withHandle ? results.find((r) => r.p.h && r.p.h.toLowerCase() === withHandle.toLowerCase()) : null;
+    const list = results.filter((r) => r !== pinned);
+    $('pinned').innerHTML = pinned ? bestCard(pinned, `@${esc(pinned.p.h)} さんとの相性`, 'pin') : '';
+    const best = list[0];
+    $('bestBox').innerHTML = best && best.pct > 0 ? bestCard(best, 'いちばん相性がいいのは', 'best') : '<div class="card"><p class="empty">まだ相性が合う人がいません。<br>アーティストを増やすか、リンクで仲間を呼んでみて。</p></div>';
+    const rest = list.slice(1, 21).filter((r) => r.pct > 0);
+    $('matchList').innerHTML = rest.length ? rest.map((r, i) => `<div class="match">
+        <div class="ring" style="${ringStyle(r.pct)}"><span>${r.pct}</span></div>
+        <div><div class="m-name">${who(r.p)}</div>
+          <div class="m-shared">${r.shared.length ? '一致: ' + r.shared.map((s) => s.rare ? `<b>${esc(s.name)}★</b>` : esc(s.name)).join('、') : 'ジャンルが近い'}${r.only.length ? `<br>この人のおすすめ: ${r.only.slice(0, 3).map(esc).join('、')}` : ''}</div>
+          <div class="m-acts">${r.p.sample ? '' : `<a class="mini" href="https://x.com/${encodeURIComponent(r.p.h)}" target="_blank" rel="noopener">Xで見る</a>`}<button class="mini" data-share="${esc(r.p.id)}">相性をシェア</button></div></div>
+      </div>`).join('') : '<p class="empty">いまはここまで。登録する人が増えると、ここに並びます。</p>';
+    $('meBox').innerHTML = `<b>@${esc(me.h)}</b><br>${me.artists.map(esc).join('、')}${me.tags.length ? `<br>ジャンル: ${me.tags.map(esc).join('、')}` : ''}${me.bio ? `<br>「${esc(me.bio)}」` : ''}`;
+    if (animate) window.scrollTo({ top: 0 });
+    document.querySelectorAll('[data-count]').forEach((el) => countUp(el, +el.dataset.count, animate));
+  }
+  function bestCard(r, lead, kind) {
+    return `<div class="best">
+      <div class="lead">${lead}</div>
+      <div class="who">${who(r.p)}</div>
+      <div class="bio">${r.p.bio ? esc(r.p.bio) : ''}</div>
+      <div class="pct"><span data-count="${r.pct}">0</span><small>%</small></div>
+      <p class="verdict">${verdict(r.pct)}</p>
+      ${r.shared.length ? `<div class="sec">ふたりとも好き${r.shared.some((s) => s.rare) ? '（★はレア一致）' : ''}</div><div class="chips">${r.shared.map((s) => `<span class="chip${s.rare ? ' rare' : ''}">${esc(s.name)}${s.rare ? ' ★' : ''}</span>`).join('')}</div>` : ''}
+      ${r.only.length ? `<div class="sec">この人に教わるなら</div><div class="chips">${r.only.map((a) => `<span class="chip">${esc(a)}</span>`).join('')}</div>` : ''}
+      <div class="actions2">${r.p.sample ? '<button class="btn btn-sub" disabled>サンプルの人です</button>' : `<a class="btn btn-sub" style="text-align:center;text-decoration:none" href="https://x.com/${encodeURIComponent(r.p.h)}" target="_blank" rel="noopener">Xで見る</a>`}<button class="btn btn-x" data-share="${esc(r.p.id)}">相性をシェア</button></div>
+    </div>`;
+  }
+  function countUp(el, to, animate) {
+    if (!animate) { el.textContent = to; return; }
+    const t0 = performance.now(), dur = 1400;
+    const step = (t) => { const k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+
+  // ---------- 計算中の演出 ----------
+  function playReveal() {
+    return new Promise((done) => {
+      const rv = $('reveal');
+      const n = people.length + SAMPLES.length;
+      $('revealText').textContent = `${n}人の中から、耳が似ている人を探しています…`;
+      $('revealSub').textContent = 'レアなアーティストのかぶりを数えています';
+      rv.classList.add('show');
+      me.artists.forEach((a, i) => setTimeout(() => {
+        const f = document.createElement('div'); f.className = 'float'; f.textContent = a;
+        f.style.left = (10 + Math.random() * 70) + '%'; f.style.top = (55 + Math.random() * 30) + '%';
+        rv.appendChild(f); setTimeout(() => f.remove(), 2300);
+      }, i * 160));
+      setTimeout(() => { rv.classList.remove('show'); done(); }, 2100);
+    });
+  }
+
+  // ---------- 入力 ----------
+  function renderForm() {
+    $('artistChips').innerHTML = draft.artists.map((a, i) => `<span class="chip">${esc(a)}<button type="button" data-rm="${i}" aria-label="${esc(a)}を外す">×</button></span>`).join('');
+    $('tags').innerHTML = TAGS.map((t) => `<button type="button" class="${draft.tags.includes(t) ? 'on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('');
+    const okH = /^[A-Za-z0-9_]{1,15}$/.test($('fHandle').value.trim().replace(/^@/, ''));
+    $('submitBtn').disabled = !(okH && draft.artists.length >= 3);
+    $('submitBtn').textContent = draft.artists.length < 3 ? `あと${3 - draft.artists.length}組入れてね` : '相性がいい人を見つける';
+  }
+  function addArtist(name) {
+    const c = canon(name);
+    if (!c) return;
+    if (draft.artists.some((a) => akey(a) === akey(c))) { toast('もう入っています'); return; }
+    if (draft.artists.length >= 12) { toast('12組までです'); return; }
+    draft.artists.push(c.slice(0, 40)); $('fArtist').value = ''; $('sug').innerHTML = ''; renderForm();
+  }
+  $('fArtist').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addArtist($('fArtist').value); } });
+  $('fArtist').addEventListener('input', () => {
+    const q = norm($('fArtist').value);
+    if (!q) { $('sug').innerHTML = ''; return; }
+    const hits = CATALOG.filter((row) => row.some((n) => norm(n).includes(q))).slice(0, 6).map((r) => r[0]);
+    const typed = $('fArtist').value.trim();
+    const opts = [...new Set([...hits, ...(hits.some((h) => norm(h) === q) ? [] : [typed])])];
+    $('sug').innerHTML = opts.map((o) => `<span class="chip sug" data-add="${esc(o)}">＋ ${esc(o)}</span>`).join('');
+  });
+  $('sug').addEventListener('click', (e) => { const c = e.target.closest('[data-add]'); if (c) { addArtist(c.dataset.add); $('fArtist').focus(); } });
+  $('artistChips').addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (b) { draft.artists.splice(+b.dataset.rm, 1); renderForm(); } });
+  $('tags').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tag]'); if (!b) return;
+    const t = b.dataset.tag, i = draft.tags.indexOf(t);
+    if (i >= 0) draft.tags.splice(i, 1); else if (draft.tags.length < 5) draft.tags.push(t); else toast('5つまでです');
+    renderForm();
+  });
+  $('fHandle').addEventListener('input', renderForm);
+
+  $('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if ($('fArtist').value.trim()) addArtist($('fArtist').value);
+    const h = $('fHandle').value.trim().replace(/^@/, '');
+    if (!/^[A-Za-z0-9_]{1,15}$/.test(h) || draft.artists.length < 3) return;
+    const prof = { h, artists: draft.artists.slice(), tags: draft.tags.slice(), bio: $('fBio').value.trim() };
+    if (/https?:|www\./i.test(prof.artists.join(' ') + prof.bio)) { toast('リンクは入れられません'); return; }
+    $('submitBtn').disabled = true;
+    if (storage) {
+      try {
+        const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'save', cid, ...prof }) });
+        if (r.status === 409) { toast(`@${h} は別の端末で登録されています`); renderForm(); return; }
+        if (!r.ok) throw new Error(r.status);
+      } catch (err) { toast('うまく保存できませんでした。もう一度試してね'); renderForm(); return; }
+      people = people.filter((p) => p.h.toLowerCase() !== h.toLowerCase());
+      people.push({ ...prof, id: 'x:' + h.toLowerCase() });
+    }
+    if (me && me.h.toLowerCase() !== h.toLowerCase() && storage) fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'delete', cid, h: me.h }) }).catch(() => {});
+    me = prof; ls.set('me', me);
+    await playReveal();
+    showResults(true);
+  });
+
+  $('editBtn').addEventListener('click', () => {
+    $('resultView').hidden = true; $('formView').hidden = false;
+    $('fHandle').value = me.h; $('fBio').value = me.bio || ''; draft.artists = me.artists.slice(); draft.tags = me.tags.slice(); renderForm();
+    window.scrollTo({ top: 0 });
+  });
+  $('deleteBtn').addEventListener('click', async () => {
+    if (!confirm('登録をやめますか？ほかの人の一覧からも消えます。')) return;
+    if (storage) { try { await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'delete', cid, h: me.h }) }); } catch (e) {} people = people.filter((p) => p.h.toLowerCase() !== me.h.toLowerCase()); }
+    me = null; ls.del('me'); draft.artists = []; draft.tags = [];
+    $('resultView').hidden = true; $('formView').hidden = false; $('fHandle').value = ''; $('fBio').value = ''; renderForm();
+    toast('登録をやめました');
+  });
+
+  // ---------- シェア ----------
+  const pageUrl = (h) => location.origin + location.pathname + (h ? '?with=' + encodeURIComponent(h) : '');
+  async function card(r) {
+    const W = 1200, H = 675, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    const other = r.p.sample ? r.p.name : '@' + r.p.h;
+    const sharedTxt = r.shared.map((s) => s.name).slice(0, 4).join(' / ');
+    try { await Promise.all([document.fonts.load('400 80px "Dela Gothic One"', '音楽の相性%#音とも0123456789' + other + me.h), document.fonts.load('900 30px "Zen Kaku Gothic New"', '@×ふたりとも好き' + sharedTxt + other + me.h + verdict(r.pct))]); } catch (e) {}
+    const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#1d1450'); g.addColorStop(.55, '#55206e'); g.addColorStop(1, '#b0275f');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.beginPath(); ctx.arc(W - 160, 120, 300, 0, Math.PI * 2); ctx.fill();
+    // 相性リング
+    const cx = 900, cy = 330, R = 190;
+    ctx.lineWidth = 34; ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+    const rg = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R); rg.addColorStop(0, '#3ee0c5'); rg.addColorStop(.5, '#7c5cff'); rg.addColorStop(1, '#ff5ca8');
+    ctx.strokeStyle = rg; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * r.pct / 100); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.font = '400 120px "Dela Gothic One", sans-serif';
+    const nw = ctx.measureText(String(r.pct)).width; ctx.font = '400 48px "Dela Gothic One", sans-serif'; const pw = ctx.measureText('%').width;
+    const x0 = cx - (nw + 8 + pw) / 2; ctx.font = '400 120px "Dela Gothic One", sans-serif'; ctx.fillText(String(r.pct), x0, cy + 42);
+    ctx.font = '400 48px "Dela Gothic One", sans-serif'; ctx.fillText('%', x0 + nw + 8, cy + 42);
+    ctx.textAlign = 'left';
+    const fit = (t, maxW, s, min, f) => { do { ctx.font = f.replace('$', s); if (ctx.measureText(t).width <= maxW) break; s -= 2; } while (s > min); };
+    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.font = '900 34px "Zen Kaku Gothic New", sans-serif'; ctx.fillText('音楽の相性', 70, 110);
+    ctx.fillStyle = '#fff'; fit('@' + me.h, 560, 64, 30, '400 $px "Dela Gothic One", sans-serif'); ctx.fillText('@' + me.h, 70, 210);
+    ctx.fillStyle = '#ffd166'; ctx.font = '400 44px "Dela Gothic One", sans-serif'; ctx.fillText('×', 70, 275);
+    ctx.fillStyle = '#fff'; fit(other, 560, 64, 30, '400 $px "Dela Gothic One", sans-serif'); ctx.fillText(other, 70, 350);
+    ctx.fillStyle = '#ffd6ec'; fit(verdict(r.pct), 600, 32, 20, '900 $px "Zen Kaku Gothic New", sans-serif'); ctx.fillText(verdict(r.pct), 70, 420);
+    if (sharedTxt) { ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = '900 26px "Zen Kaku Gothic New", sans-serif'; ctx.fillText('ふたりとも好き', 70, 500); ctx.fillStyle = '#fff'; fit(sharedTxt, 1060, 36, 20, '900 $px "Zen Kaku Gothic New", sans-serif'); ctx.fillText(sharedTxt, 70, 548); }
+    ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.font = '400 40px "Dela Gothic One", sans-serif'; ctx.textAlign = 'right'; ctx.fillText('#' + HASHTAG, W - 60, H - 50);
+    return c;
+  }
+  const blobOf = (c) => new Promise((res) => c.toBlob(res, 'image/png'));
+  async function shareOrCompose(text, url, canvas) {
+    if (canvas) {
+      try {
+        const blob = await blobOf(canvas);
+        const file = new File([blob], 'ototomo.png', { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: text + '\n' + url }); return; }
+      } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    // Xの投稿画面を開くだけ（投稿は自分で）
+    window.open('https://x.com/intent/post?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(url), '_blank', 'noopener');
+  }
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-share]'); if (!b) return;
+    const r = results.find((x) => x.p.id === b.dataset.share); if (!r) return;
+    const other = r.p.sample ? `「${r.p.name}」（サンプル）` : `@${r.p.h} さん`;
+    const shared = r.shared.map((s) => s.name).slice(0, 3).join(' / ');
+    const text = `${other}と音楽の相性 ${r.pct}% でした\n${shared ? 'ふたりとも好き: ' + shared + '\n' : ''}\n#${HASHTAG} あなたとの相性も見てみたい`;
+    shareOrCompose(text, pageUrl(me.h), await card(r));
+  });
+  $('inviteBtn').addEventListener('click', () => {
+    const text = `音楽の趣味が合う人を探してます\n好き: ${me.artists.slice(0, 4).join(' / ')}\n\n#${HASHTAG} わたしとの相性を見てみて`;
+    shareOrCompose(text, pageUrl(me.h), null);
+  });
+
+  // ---------- 起動 ----------
+  renderForm();
+  load();
+})();
+</script>
+</body>
+</html>
