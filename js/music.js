@@ -133,18 +133,34 @@ function model() {
 }
 
 // 次に聴かせる曲: ランダムな検索語の結果からランダムに1曲。
-// 同じ検索語からは3曲まで（偏らないように）。直前10曲と同じアーティストは避ける
-const PER_POOL = 3;
+// 同じ検索語からは3曲まで（偏らないように）。直前10曲と同じアーティストは避ける。
+// スワイプのたびに通信を待たないように、取ってある結果があればそこから選び、新しい検索語は裏で取りに行っておく
+const PER_POOL = 3, WANT_POOLS = 3;
+const isLive = p => p.st === 'loading' || (p.st === 'ok' && p.used < PER_POOL);
+function topUp() { // まだ使える検索結果（読み込み中も含む）が3組を切ったら、新しい検索語を裏で取りに行く
+  if (netFails >= 3) return;
+  let live = [...POOLS.entries()].filter(([k, p]) => k.startsWith('q:') && isLive(p)).length;
+  for (let n = 0; live < WANT_POOLS && n < 30 && (canCall() || !relayDead); n++) {
+    const key = 'q:' + randomTerm();
+    if (POOLS.has(key)) continue;
+    ensurePool(key); live++;
+  }
+}
 async function pickNext(skip = new Set()) {
-  for (let tries = 0; tries < 8; tries++) {
+  for (let tries = 0; tries < 12; tries++) {
+    topUp();
     const S = seen(), recentA = new Set(hist.slice(-10).map(h => h.ai || h.a));
     for (const id of skip) { const t = TRACKS.get(id); if (t) recentA.add(t.ai || t.a); }
-    const usable = p => p.st === 'ok' && p.used < PER_POOL;
-    const ready = [...POOLS.entries()].filter(([k, p]) => k.startsWith('q:') && usable(p));
-    // 取ってある結果がなければ新しい検索語で取りに行く。あっても4割は新しい検索語にする（問い合わせの上限に近いときは取ってある分を使う）
+    const qs = [...POOLS.entries()].filter(([k]) => k.startsWith('q:'));
+    const ready = qs.filter(([, p]) => p.st === 'ok' && p.used < PER_POOL);
     let key;
-    if (ready.length && (Math.random() < 0.6 || !canCall())) key = ready[Math.floor(Math.random() * ready.length)][0];
-    else { do key = 'q:' + randomTerm(); while (POOLS.has(key) && !usable(POOLS.get(key)) && tries++ < 30); }
+    if (ready.length) key = ready[Math.floor(Math.random() * ready.length)][0];
+    else {
+      // 取ってある結果がなければ、読み込み中の検索語が届くのを待つ（なければ新しく取りに行く）
+      const loading = qs.filter(([, p]) => p.st === 'loading').map(([, p]) => p.p);
+      if (loading.length) { await Promise.race(loading); continue; }
+      let n = 0; do key = 'q:' + randomTerm(); while (POOLS.has(key) && n++ < 30);
+    }
     await ensurePool(key);
     const p = POOLS.get(key);
     if (!p || p.st !== 'ok') { if (netFails >= 3) return null; continue; }
@@ -233,7 +249,30 @@ function syncPlay(ended) {
 
 // ---- カード ----
 const stack = $('stack');
-let cur = null, nxt = null, nxtP = null;
+// cur: 今の曲。queue: このあと出す曲（いつも数曲先まで用意して、ジャケットも先に読み込んでおく）
+const QUEUE = 4;
+let cur = null, queue = [], filling = null;
+const nextUp = () => queue[0] || null;
+function takeNext() { // 用意してある曲から、まだ振り分けていない曲を1つ取り出す
+  const S = seen();
+  while (queue.length) { const t = queue.shift(); if (!S.has(t.id) && (!cur || t.id !== cur.id)) return t; }
+  return null;
+}
+function warmArt(t) { try { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.src = t.art; } catch (e) {} }
+function fillQueue() {
+  if (filling) return filling;
+  filling = (async () => {
+    while (queue.length < QUEUE) {
+      const skip = new Set(queue.map(t => t.id)); if (cur) skip.add(cur.id);
+      const t = await pickNext(skip);
+      if (!t) break;
+      if (seen().has(t.id) || skip.has(t.id)) continue;
+      queue.push(t); warmArt(t);
+      if (queue.length === 1) { if (cur) preloadAudio(t); if (cur && !stack.querySelector('.cardx.back')) stack.prepend(makeCard(t, true)); }
+    }
+  })().finally(() => { filling = null; });
+  return filling;
+}
 const badge = (t, label = 'Apple Musicで聴く') => `<a class="am" href="${esc(t.url)}" target="_blank" rel="noopener">${label} ›</a>`;
 function cardHTML(t) {
   return `<div class="cv" style="--c:${esc(genreColor(t.genre))}">
@@ -261,22 +300,21 @@ function render() {
     const r = $('retry'); if (r) r.onclick = () => { netFails = 0; loadCur(); };
     syncUI(); return;
   }
-  if (nxt) stack.appendChild(makeCard(nxt, true));
+  if (nextUp()) stack.appendChild(makeCard(nextUp(), true));
   const el = makeCard(cur, false); stack.appendChild(el); bindDrag(el);
   syncUI(); syncPlay();
-}
-function prepNext() {
-  if (!cur || nxt || nxtP) return;
-  nxtP = pickNext(new Set([cur.id])).then(t => { nxtP = null; if (t && cur && t.id !== cur.id && !nxt) { nxt = t; preloadAudio(t); if (!stack.querySelector('.cardx.back') && cur) stack.prepend(makeCard(nxt, true)); } });
 }
 let loadSeq = 0;
 async function loadCur() {
   const my = ++loadSeq;
-  stack.innerHTML = '<div class="empty"><div class="spin1"></div>曲を探しています…</div>'; syncUI();
-  const t = await pickNext();
-  if (my !== loadSeq) return; // あとから始まった読み込みがあれば、そちらを使う
-  cur = t; nxt = null; render();
-  if (cur) { play(cur); prepNext(); }
+  let t = takeNext();
+  if (!t) { // 用意してある曲がないときだけ「探しています」を出して待つ
+    stack.innerHTML = '<div class="empty"><div class="spin1"></div>曲を探しています…</div>'; syncUI();
+    await fillQueue(); if (my !== loadSeq) return; // あとから始まった読み込みがあれば、そちらを使う
+    t = takeNext(); if (!t) { t = await pickNext(); if (my !== loadSeq) return; }
+  }
+  cur = t; render();
+  if (cur) { play(cur); if (nextUp()) preloadAudio(nextUp()); fillQueue(); }
 }
 function syncUI() {
   const n = hist.length;
@@ -301,19 +339,19 @@ function decide(v) {
   }
   const t = cur;
   hist.push({id: t.id, v, a: t.a, ai: t.ai, g: t.genre}); save(); hideHint();
-  const next = nxt && !seen().has(nxt.id) ? nxt : null, done = hist.length === goal;
+  const next = takeNext(), done = hist.length === goal;
   if (next && !done) play(next); else stop();
   setTimeout(() => {
-    busy = false; cur = next; nxt = null; render();
-    if (done) { showResult(true); return; } // 目標の曲数に届いたらおすすめへ（閉じたら続きの曲から鳴る）
-    if (cur) prepNext(); else loadCur();
+    busy = false; cur = next; render();
+    if (done) { fillQueue(); showResult(true); return; } // 目標の曲数に届いたらおすすめへ（閉じたら続きの曲から鳴る）
+    if (cur) { if (nextUp()) preloadAudio(nextUp()); fillQueue(); } else loadCur();
   }, 260);
 }
 function undo() {
   if (!hist.length || busy) return;
   const t = TRACKS.get(hist[hist.length - 1].id); if (!t) return;
   hist.pop(); save();
-  nxt = cur; cur = t; render(); play(cur);
+  if (cur) queue.unshift(cur); cur = t; render(); play(cur);
 }
 
 // 指・マウスでスワイプ（スワイプ書店と同じ動き）。動かさずにタップしたら再生/停止
@@ -375,17 +413,17 @@ async function showResult(done) {
     <p class="note">試聴・ジャケット・曲の情報は ${COURTESY}. 試聴は30秒までの宣伝用の音源で、曲によっては頭からではなく途中から始まります。<br>振り分けの記録はこの端末の中にだけ保存しています。</p>`;
   $('more10').onclick = () => { goal = Math.max(goal, hist.length) + 10; save(); closeResult(); };
   $('back').onclick = closeResult;
-  $('reset').onclick = () => { hist = []; goal = GOAL; save(); cur = nxt = null; closeResult(); openStart(); };
+  $('reset').onclick = () => { hist = []; goal = GOAL; save(); cur = null; closeResult(); openStart(); };
 }
 function closeResult() {
   $('result').classList.remove('open'); stop();
-  if (cur) { render(); play(cur); prepNext(); } else if (!$('start').classList.contains('open')) loadCur();
+  if (cur) { render(); play(cur); if (nextUp()) preloadAudio(nextUp()); fillQueue(); } else if (!$('start').classList.contains('open')) loadCur();
 }
 
 // ---- はじめの画面（「はじめる」でスマホの音を有効にする） ----
 function openStart() { $('start').classList.add('open'); $('go').disabled = false; $('go').textContent = hist.length ? `続きから聴く（${hist.length}曲済み）` : 'はじめる'; }
 $('go').onclick = () => {
-  unlock(); $('start').classList.remove('open'); cur = nxt = null;
+  unlock(); $('start').classList.remove('open'); if (cur) queue.unshift(cur); cur = null;
   if (!hist.length) { hintEl = document.createElement('div'); hintEl.className = 'hint'; hintEl.textContent = '右へ＝好き ・ 左へ＝いまいち ・ 上へ＝すごく好き'; }
   loadCur().then(() => { if (hintEl && !hintEl.isConnected && cur) stack.appendChild(hintEl); });
 };
@@ -405,7 +443,7 @@ addEventListener('keydown', e => {
 let hintEl = null;
 function hideHint() { if (hintEl) { const h = hintEl; h.style.opacity = 0; setTimeout(() => h.remove(), 500); hintEl = null; } }
 
-// 開いたらすぐ、最初の数組の曲を取りに行っておく（「はじめる」を押してから待たないように）
+// 開いたらすぐ、最初の数曲を用意しておく（「はじめる」を押してから待たないように）
 syncUI(); openStart();
-for (let i = 0; i < 2; i++) ensurePool('q:' + randomTerm());
+fillQueue();
 })();
