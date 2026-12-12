@@ -813,7 +813,6 @@ function loop(now) {
   cam.position.y += (gy + 1.6 - cam.position.y) * Math.min(1, dt * 12);
   stepZoom(dt);
   updateNPC(dt, now);
-  for (const f of SHOP3D.onFrame) f(dt, now);
   aimCheck(now);
   if (talking && (talking.g.position.distanceTo(cam.position) > 5)) closeTalk();
   if (now - rankAt > 6000) { rankAt = now; rankPage = (rankPage + 1) % 3; drawRank(); }
@@ -830,8 +829,6 @@ const API = EXT.api = {PLACES, START, CEIL, brass, groundAt, openAttr, THREE, re
 
 function previewBadge() { const d = document.createElement('div'); d.textContent = '平台の下書きをプレビュー中（この画面だけの表示です）'; d.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:50;background:#b0432f;color:#fff;padding:6px 14px;border-radius:16px;font-size:13px;pointer-events:none'; document.body.appendChild(d); }
 
-// 別ファイルの機能（js/visitors.js など）がお店の3D空間に入れるようにする窓口
-const SHOP3D = window.SHOP3D = {scene, cam, FH, onFrame: [], get ground() { return gy; }, get yaw() { return yaw; }};
 // フォントの読み込みと、ページのすべてのスクリプト（CDコーナーなど）がそろってから開店する
 const domReady = new Promise(r => document.readyState === 'loading' ? addEventListener('DOMContentLoaded', r) : r());
 Promise.all([domReady, document.fonts ? Promise.race([document.fonts.load('700 30px "Shippori Mincho"'), new Promise(r => setTimeout(r, 2500))]).catch(() => {}) : null]).then(() => {

@@ -85,6 +85,6 @@ K.ready(A => {
   const bm = new THREE.MeshBasicMaterial({map: tex(bannerCanvas(A, ev))}), banner = new THREE.Group();
   put(banner, box(1.0, 0.3, 0.03), [oakD, oakD, oakD, oakD, oakD, bm], 0, 0, 0);
   banner.position.set(x, 1.9, z + d / 2 - 0.03); scene.add(banner); prop(banner, open);
-  K.season = {event: ev, books}; // 他の機能（シェアなど）から使えるように
+  K.season = {event: ev, books};
 });
 })();

@@ -1,4 +1,4 @@
-// このファイルは scripts/update-books.mjs が自動で書き換えます（2026-12-07 更新）。手で直さないでください。
+// このファイルは scripts/update-books.mjs が自動で書き換えます（2026-12-12 更新）。手で直さないでください。
 // 書誌・書影: openBD（版元ドットコム）／Google ブックス
 window.SHOP_RANKING = [
  {
