@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>こもれび書店</title>
+<meta name="description" content="ダークウッドの純喫茶のような小さな書店を3Dで歩いて、気になる本やCDを探せるバーチャル書店。">
+<meta property="og:title" content="こもれび書店">
+<meta property="og:description" content="ダークウッドの純喫茶のような小さな書店を3Dで歩いて、気になる本やCDを探せるバーチャル書店。">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 休日の昼下がり、明るく開けた大型書店。ゆったり、上質。
+   IDEA: 純喫茶のような小さな書店を、自分の足で歩いて本を手に取る。
+   PICTURE: 画面いっぱいの3D店内。ダークウッドの書架、色ガラスの窓、ボックス席と喫茶カウンター。
+   COLOUR and TYPE: 明るいオーク、生成りの壁、窓の空色、葉の緑。しっぽり明朝+Zen角ゴシック。
+   LAYOUT: 全画面の店内に左上の店名とフロア切替、下の操作ヒント、右の本の詳細パネル。 */
+:root{color-scheme:light;--ink:#2b2118;--dim:#6e5c48;--panel:rgba(251,247,240,.95);--line:#dccab0;--accent:#2b2118}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#efe7da;color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#c.hover{cursor:pointer}
+.sign{position:fixed;top:16px;left:16px;display:flex;gap:14px;align-items:center;padding:10px 12px 10px 16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 20px rgba(60,40,20,.12)}
+.sign h1{margin:0;font:700 24px/1.1 "Shippori Mincho",serif;letter-spacing:.06em}
+.sign p{margin:3px 0 0;font-size:13px;color:var(--dim)}
+.fl{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.fl button{min-width:48px;min-height:44px;border:0;background:transparent;font:700 15px "Zen Kaku Gothic New",sans-serif;color:var(--dim);cursor:pointer}
+.fl button.on{background:var(--accent);color:#fbf6ec}
+#zoomui{position:fixed;right:16px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:8px;z-index:2}
+#zoomui .hbtn{min-width:48px;padding:0 12px;font-size:20px}
+#zoomui #zreset{font-size:13px}
+#zoomui .hbtn:disabled{opacity:.4;cursor:default}
+.fl button:focus-visible,.buy:focus-visible,.x:focus-visible{outline:3px solid #4a8bb0;outline-offset:2px}
+.hint{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);padding:8px 16px;background:var(--panel);border:1px solid var(--line);border-radius:999px;font-size:13px;color:var(--dim);white-space:nowrap;pointer-events:none;transition:opacity .6s}
+.cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(43,33,24,.35);pointer-events:none}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:#efe7da;font:500 20px "Shippori Mincho",serif;color:var(--dim);z-index:5}
+#panel{position:fixed;top:0;right:0;height:100%;width:min(380px,100%);background:var(--panel);border-left:1px solid var(--line);padding:24px;overflow-y:auto;transform:translateX(105%);transition:transform .35s ease;z-index:3;box-shadow:-10px 0 30px rgba(60,40,20,.12)}
+#panel.open{transform:none}
+#panel img{display:block;width:150px;height:210px;margin:8px auto 18px;border-radius:3px;box-shadow:0 10px 26px rgba(40,25,10,.3)}
+#panel h2{margin:0;font:700 28px/1.2 "Shippori Mincho",serif;text-wrap:balance}
+#panel .au{margin:4px 0 12px;color:var(--dim)}
+#panel .tag{display:inline-block;font-size:13px;padding:2px 10px;border:1px solid var(--line);border-radius:999px;color:var(--dim)}
+#panel .ds{margin:14px 0 20px}
+.buy{display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 18px;border-radius:10px;background:var(--accent);color:#fbf6ec;font-weight:700;text-decoration:none}
+.note{margin-top:14px;font-size:13px;color:var(--dim)}
+.x{position:absolute;top:12px;right:12px;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:var(--ink);font-size:24px;cursor:pointer}
+.x:hover{background:rgba(0,0,0,.06)}
+#stick{position:fixed;width:110px;height:110px;margin:-55px;border:2px solid rgba(43,33,24,.3);border-radius:50%;pointer-events:none;display:none}
+#stick i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:rgba(43,33,24,.3)}
+.hud-r{position:fixed;top:16px;right:16px;display:flex;gap:8px}
+.hbtn{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font:700 14px "Zen Kaku Gothic New",sans-serif;color:var(--ink);cursor:pointer;box-shadow:0 6px 20px rgba(60,40,20,.12)}
+#modal{position:fixed;inset:0;display:none;place-items:center;background:rgba(40,28,16,.35);z-index:4;padding:16px}
+#modal.open{display:grid}
+.card{position:relative;width:min(560px,100%);max-height:86vh;overflow:auto;background:#fbf7f0;border-radius:16px;padding:24px;box-shadow:0 20px 60px rgba(40,25,10,.3)}
+.card h3{margin:0 48px 6px 0;font:700 26px/1.2 "Shippori Mincho",serif}
+.card .lead{margin:0 0 14px;color:var(--dim)}
+.card input{width:100%;font:16px "Zen Kaku Gothic New",sans-serif;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+.card input:focus{outline:3px solid #4a8bb0;outline-offset:1px}
+.res{list-style:none;margin:12px 0 0;padding:0}
+.res li{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #ece2d2;flex-wrap:wrap}
+.res .no{width:30px;font:700 22px "Shippori Mincho",serif;color:#9a3a2a;text-align:center;flex:none}
+.res .sw{width:28px;height:40px;border-radius:2px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.res .tt{flex:1 1 160px}
+.res .tt b{display:block;font-weight:700}
+.res .tt span{font-size:13px;color:var(--dim)}
+#mbody h4{margin:16px 0 2px;font:700 15px "Zen Kaku Gothic New",sans-serif;color:#9a3a2a}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.sbtn{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font:700 13px "Zen Kaku Gothic New",sans-serif;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+.sbtn.dark{background:var(--accent);color:#fbf6ec;border-color:var(--accent)}
+.sbtn:focus-visible,.hbtn:focus-visible{outline:3px solid #4a8bb0;outline-offset:2px}
+.disc{font-size:13px;color:var(--dim);margin:16px 0 0}
+.fortune{text-align:center;padding:8px 0 4px}
+.fortune .lv{font:700 52px/1.1 "Shippori Mincho",serif;color:#9a3a2a}
+.fortune img{width:120px;height:168px;margin:12px auto;display:block;border-radius:3px;box-shadow:0 10px 26px rgba(40,25,10,.3)}
+#talk{position:fixed;left:50%;bottom:66px;transform:translateX(-50%);width:min(520px,calc(100% - 24px));background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:none;z-index:2;box-shadow:0 10px 30px rgba(60,40,20,.15)}
+#talk.open{display:block}
+#talk b{font-size:13px;color:var(--dim)}
+#talk p{margin:4px 0 0}
+#talk .acts{margin-top:10px}
+@media(max-width:600px){.sign{gap:10px;padding:8px 8px 8px 12px}.sign h1{font-size:18px}.sign p{display:none}.hint{font-size:12px;bottom:10px;white-space:normal;width:calc(100% - 24px);text-align:center;border-radius:12px}#panel{top:auto;bottom:0;height:auto;max-height:78%;width:100%;border-left:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0;transform:translateY(105%)}#panel img{width:110px;height:154px;float:left;margin:0 16px 8px 0}}
+@media(prefers-reduced-motion:reduce){#panel{transition:none}}
+</style>
+</head>
+<body>
+<div id="load">お店をひらいています…</div>
+<canvas id="c" aria-label="小さな純喫茶風の書店の3D店内"></canvas>
+<div class="sign">
+  <div><h1>こもれび書店</h1><p><span id="sub">本は青空文庫の名作から</span> ・ <a href="about.html" style="color:inherit">このサイトについて</a></p></div>
+  <div class="fl"><button id="home" class="on">入口へ</button></div>
+</div>
+<div class="cross"></div>
+<div class="hint" id="hint">ドラッグで見回す ・ WASD / 矢印キーで歩く ・ ホイールで寄る ・ 本や人、端末をクリック</div>
+<div id="stick"><i></i></div>
+<aside id="panel" aria-live="polite">
+  <button class="x" id="close" aria-label="閉じる">×</button>
+  <img id="pcover" alt="">
+  <h2 id="ptitle"></h2>
+  <div class="au" id="pauthor"></div>
+  <span class="tag" id="pgenre"></span>
+  <p class="ds" id="pdesc"></p>
+  <a class="buy" id="pbuy" href="#" target="_blank" rel="noopener sponsored">AmazonでKindle版を見る</a>
+  <button class="sbtn" id="pwl" style="width:100%;margin-top:10px">あとで買うリストに入れる</button>
+  <p class="note" id="pnote">購入はリンク先のネット書店で行います。</p>
+  <p class="note" id="pdisc"></p>
+  <p class="note"><a href="about.html" style="color:inherit">このサイトについて・プライバシーポリシー</a></p>
+  <p class="note" id="pcredit" hidden><a href="https://developers.rakuten.com/" target="_blank" rel="noopener" style="color:inherit">Supported by Rakuten Developers</a></p>
+</aside>
+<div class="hud-r"><button class="hbtn" id="wl">あとで買う <span id="wln">0</span></button></div>
+<div id="modal"><div class="card" role="dialog" aria-modal="true"><button class="x" id="mclose" aria-label="閉じる">×</button><div id="mbody"></div></div></div>
+<div id="talk" aria-live="polite"><b id="tname"></b><p id="ttext"></p><div class="acts" id="trow"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="js/config.js"></script>
+<script src="data/books.js"></script>
+<script src="data/ranking.js"></script>
+<script src="data/hiraoki.js"></script>
+<script src="js/app.js"></script>
+<script src="data/pop.js"></script>
+<script src="data/mood.js"></script>
+<script src="data/tachiyomi-list.js"></script>
+<script src="js/extras.js"></script>
+<script src="data/events.js"></script>
+<script src="js/season.js"></script>
+<script src="js/sound.js"></script>
+<script src="data/cds.js"></script>
+<script src="js/cds.js"></script>
+<script src="data/sale.js"></script>
+<script src="js/sale.js"></script>
+<!-- スマホ向けの大きさ（ほかのファイルが足した見た目より後に読む） -->
+<link rel="stylesheet" href="css/mobile.css">
+</body>
+</html>

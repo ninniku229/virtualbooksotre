@@ -16,7 +16,8 @@
 | `scripts/update-books.mjs` | 本を集めて `data/books.js` を作るプログラム | ほぼ触らない |
 | `.github/workflows/update-books.yml` | 毎朝6時に上のプログラムを動かす設定 | ほぼ触らない |
 | `api/cover.js` | 表紙画像を3D表示用に中継する小さなプログラム（Vercel上で動く） | 触らない |
-| `index.html` / `js/app.js` | お店のページと3Dの本体 | ほぼ触らない |
+| `index.html` / `js/swipe.js` | スワイプで本を選ぶトップページ | ほぼ触らない |
+| `shop.html` / `js/app.js` | 以前の3Dのお店（今はリンクなし） | ほぼ触らない |
 | `data/pop.js` | 平台の本に立てる**店主の手書きPOP**のひとこと | よく触る |
 | `data/mood.js` | 書店員の**気分診断**（気分の選択肢と、合う棚・本） | たまに |
 | `data/tachiyomi-list.js` | **試し読みコーナー**に置く青空文庫の本 | たまに |

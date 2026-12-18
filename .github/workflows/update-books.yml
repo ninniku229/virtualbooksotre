@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - name: 本の情報と表紙を集める（楽天のキーがあれば楽天の売れ筋1000冊、なければ data/picks.json＋openBDの新刊で1000冊）
+      - name: 本の情報と表紙を集める（楽天のキーがあれば楽天の売れ筋1000冊、なければ data/picks.json＋openBDの新刊で約2000冊）
         timeout-minutes: 30
         run: node scripts/update-books.mjs
         env:
